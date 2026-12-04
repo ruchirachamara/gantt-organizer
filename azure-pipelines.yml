@@ -134,6 +134,17 @@ stages:
                 LOGIN_SERVER=$(az acr show -n "$ACR" --query loginServer -o tsv)
                 IMAGE="$LOGIN_SERVER/gantt-web:$(imageTag)"
                 IMAGE_LATEST="$LOGIN_SERVER/gantt-web:latest"
+                GOOGLE_ID="$(googleClientId)"
+                LINKEDIN_ID="$(linkedinClientId)"
+                if [ -z "$GOOGLE_ID" ] && [ -z "$LINKEDIN_ID" ]; then
+                  echo "##vso[task.logissue type=error]googleClientId/linkedinClientId are empty — SSO UI will break. Set pipeline variables or YAML defaults."
+                  exit 1
+                fi
+                if ! grep -q 'ARG NEXT_PUBLIC_GOOGLE_CLIENT_ID' apps/web/Dockerfile; then
+                  echo "##vso[task.logissue type=error]apps/web/Dockerfile is missing NEXT_PUBLIC_* build args. Sync Dockerfile from main before deploying web."
+                  exit 1
+                fi
+                echo "Building web with Google client id length=${#GOOGLE_ID}, LinkedIn length=${#LINKEDIN_ID}"
 
                 az acr build \
                   --registry "$ACR" \
@@ -141,8 +152,8 @@ stages:
                   --image "gantt-web:latest" \
                   --file apps/web/Dockerfile \
                   --build-arg "API_PROXY_TARGET=$(apiInternalUrl)" \
-                  --build-arg "NEXT_PUBLIC_GOOGLE_CLIENT_ID=$(googleClientId)" \
-                  --build-arg "NEXT_PUBLIC_LINKEDIN_CLIENT_ID=$(linkedinClientId)" \
+                  --build-arg "NEXT_PUBLIC_GOOGLE_CLIENT_ID=$GOOGLE_ID" \
+                  --build-arg "NEXT_PUBLIC_LINKEDIN_CLIENT_ID=$LINKEDIN_ID" \
                   --build-arg "NEXT_PUBLIC_API_URL=/api" \
                   .
 
