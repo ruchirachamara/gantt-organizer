@@ -25,6 +25,7 @@ const securityHeaders = [
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  output: "standalone",
   turbopack: {
     root: monorepoRoot,
   },
@@ -46,8 +47,7 @@ const nextConfig = {
     ];
   },
   async rewrites() {
-    // afterFiles: keep Next route handlers (e.g. /api/ai) ahead of the Nest proxy.
-    // Path-scoped so we never swallow every /api/* App Router route.
+    // Same-origin browser paths → Nest. Keep path-scoped (not a blanket /api/*).
     return {
       afterFiles: [
         {
@@ -59,6 +59,10 @@ const nextConfig = {
           destination: `${apiOrigin}/timelines/:path*`,
         },
         {
+          source: "/api/ai",
+          destination: `${apiOrigin}/ai`,
+        },
+        {
           source: "/api/health",
           destination: `${apiOrigin}/health`,
         },
@@ -67,13 +71,6 @@ const nextConfig = {
   },
   async redirects() {
     return [
-      // Old proxy prefix.
-      {
-        source: "/backend/:path*",
-        destination: "/api/:path*",
-        permanent: false,
-      },
-      // Safety net: bookmarks hitting Nest paths on the web origin.
       {
         source: "/auth/google",
         destination: "/api/auth/google",

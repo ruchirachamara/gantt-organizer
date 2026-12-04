@@ -103,8 +103,8 @@ export const Timeline = () => {
   const userIdRef = useRef<string | null>(user?.id ?? null);
   const persistTargetRef = useRef<PersistTarget>("session");
 
-  const refreshFromStorage = useCallback(async () => {
-    const loaded = await loadData();
+  const refreshFromStorage = useCallback(async (signedIn: boolean) => {
+    const loaded = await loadData({ signedIn });
     setData(loaded.data);
     setPersistTarget(loaded.target);
     setUserId(loaded.userId);
@@ -115,10 +115,11 @@ export const Timeline = () => {
   }, []);
 
   useEffect(() => {
+    const signedIn = Boolean(user?.id);
     userIdRef.current = user?.id ?? null;
     setUserId(user?.id ?? null);
     setMounted(false);
-    void refreshFromStorage();
+    void refreshFromStorage(signedIn);
   }, [user?.id, refreshFromStorage]);
 
   useLayoutEffect(() => {
@@ -528,8 +529,56 @@ export const Timeline = () => {
       )}      
 
       {!mounted ? (
-        <div className="rounded-[14px] border border-line bg-panel p-10 text-center text-[13px] text-muted">
-          Loading…
+        <div
+          className="chart-panel rounded-[14px] border border-line bg-panel shadow-[0_1px_2px_#0000000a,0_8px_28px_-18px_#0a0f1a30] max-[420px]:rounded-[12px]"
+          aria-busy="true"
+          aria-label="Loading timeline"
+        >
+          <div className="flex flex-none border-b border-line">
+            <div
+              className="flex h-[var(--axisH)] flex-none flex-col justify-center gap-2 border-r border-line bg-panel px-3"
+              style={{ width: labelW }}
+            >
+              <div className="skeleton h-3 w-24" />
+              <div className="skeleton h-2.5 w-16" />
+            </div>
+            <div className="flex min-w-0 flex-1 items-end gap-2 overflow-hidden px-3 pb-3">
+              {Array.from({ length: 8 }, (_, i) => (
+                <div key={i} className="flex flex-col items-center gap-1.5">
+                  <div className="skeleton h-2 w-6" />
+                  <div className="skeleton h-2.5 w-5" />
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="flex flex-col">
+            {Array.from({ length: 5 }, (_, row) => (
+              <div
+                key={row}
+                className="flex border-b border-line last:border-b-0"
+                style={{ height: row % 2 === 0 ? "var(--projH)" : "var(--rowH)" }}
+              >
+                <div
+                  className="flex flex-none items-center gap-2 border-r border-line px-3"
+                  style={{ width: labelW }}
+                >
+                  <div
+                    className="skeleton h-2.5"
+                    style={{ width: row % 2 === 0 ? 120 : 88 }}
+                  />
+                </div>
+                <div className="relative min-w-0 flex-1 overflow-hidden px-3">
+                  <div
+                    className="skeleton absolute top-1/2 h-3.5 -translate-y-1/2 rounded-full"
+                    style={{
+                      left: `${12 + (row % 3) * 10}%`,
+                      width: `${28 + (row % 4) * 8}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       ) : narrow ? (
         <MobileTimelineCards

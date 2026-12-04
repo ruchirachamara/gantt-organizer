@@ -3,11 +3,14 @@
 Monorepo (**npm workspaces**):
 
 - `@gantt/web` — Next.js UI
-- `@gantt/api` — NestJS API (Google / LinkedIn OAuth redirect + Cosmos CRUD)
+- `@gantt/api` — NestJS API (SSO, Cosmos CRUD, Claude AI assistant)
 
 **SSO is handled by Nest** with a full browser redirect (authorization
 code). Google and LinkedIn are both supported. Suitable for public end users
 once each provider’s consent / app review is complete.
+
+The **AI assistant** calls Claude from the Nest API only (`POST /ai`). The web
+app proxies `/api/ai` → Nest; no Anthropic keys live in the frontend.
 
 ## Run locally
 
@@ -15,7 +18,7 @@ once each provider’s consent / app review is complete.
 npm install
 cp apps/web/.env.local.example apps/web/.env.local
 cp apps/api/.env.example apps/api/.env
-# fill Google and/or LinkedIn + Cosmos + JWT_SECRET — see docs/google-oauth.md
+# fill Google and/or LinkedIn + Cosmos + JWT_SECRET + ANTHROPIC_API_KEY — see docs/google-oauth.md
 npm run dev
 ```
 
@@ -31,23 +34,33 @@ Web uses **3010** so port **3000** can stay free for other local tools (e.g. Gra
 1. `/api/auth/google` or `/api/auth/linkedin` → Nest → provider
 2. Provider → Nest `/auth/google/callback` or `/auth/linkedin/callback`
 3. Nest → web `/auth/callback?code=...`
-4. Web → Nest `POST /auth/exchange` → session JWT
-5. Timeline calls `/api/timelines/me` with Bearer JWT
+4. Web → Nest `POST /auth/exchange` → httpOnly session cookie (7-day JWT)
+5. Timeline calls `/api/timelines/me` with the session cookie
+6. AI assistant calls `/api/ai` → Nest `POST /ai` (Claude; `ANTHROPIC_API_KEY` on the API)
 
 Setup details (local + production): [`docs/google-oauth.md`](./docs/google-oauth.md)
 
 Cosmos: [`docs/cosmos-setup.md`](./docs/cosmos-setup.md)
 
-## Deploy web (Vercel)
+AI (API env): set `ANTHROPIC_API_KEY`, optionally `AI_MODEL` (default `claude-opus-5-5`) and `AI_FALLBACK_MODELS`.
 
-The Next.js app lives in `apps/web`. Preferred project settings:
+## Deploy (Azure)
+
+Target: **Container Apps** (web + API) + existing **Cosmos DB**.
+
+- `apps/web/Dockerfile` / `apps/api/Dockerfile` — images built from the monorepo root
+- `azure-pipelines.yml` — **one** Azure DevOps pipeline with path detection:
+  - changes under `apps/web/**` → build/deploy web only
+  - changes under `apps/api/**` → build/deploy API only
+  - root `package.json` / lockfile / pipeline → both
+
+Pipeline variables to set: `azureServiceConnection`, `acrName`, `resourceGroup`, `webContainerApp`, `apiContainerApp`, `apiInternalUrl`.
+
+### Deploy web (Vercel) — optional alternative
 
 | Setting | Value |
 | ------- | ----- |
 | Root Directory | `apps/web` |
 | Framework Preset | Next.js |
-| Build Command | (default / clear override) |
-| Output Directory | (default / clear override) |
-| Install Command | (default — Vercel installs from the workspace root) |
-
-A root `vercel.json` is also committed so builds still work if Root Directory is left at the repo root (builds `@gantt/web`, then copies `apps/web/.next` to the repo root for the Vercel Next.js builder). After you set Root Directory to `apps/web`, you can delete the root `vercel.json` and rely on `apps/web/vercel.json` instead.
+| Build / Output | defaults |
+| Install Command | default (workspace root) |

@@ -12,15 +12,33 @@ COSMOS_ENDPOINT=https://<account>.documents.azure.com:443/
 COSMOS_KEY=<primary-key>
 COSMOS_DATABASE=gantt
 COSMOS_CONTAINER=timelines
+# Encrypts project/task JSON at rest (AES-256-GCM). Required for timeline save/load.
+DATA_ENCRYPTION_KEY=<32-byte key as base64>
 ```
 
-Document shape per signed-in Google user (`sub` claim):
+Generate `DATA_ENCRYPTION_KEY`:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+```
+
+Keep this key secret and backed up — losing it makes existing encrypted timelines unreadable.
+
+Document shape per signed-in user (Cosmos portal view — `data` is opaque):
 
 ```json
 {
-  "id": "<google-sub>",
-  "userId": "<google-sub>",
-  "data": { "projects": [] },
+  "id": "<user-id>",
+  "userId": "<user-id>",
+  "data": {
+    "enc": true,
+    "v": 1,
+    "iv": "<base64>",
+    "tag": "<base64>",
+    "ct": "<base64 ciphertext>"
+  },
   "updatedAt": "2026-01-01T00:00:00.000Z"
 }
 ```
+
+Legacy plaintext `data.projects` documents still load; the next save re-encrypts them.

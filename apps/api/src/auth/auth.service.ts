@@ -5,11 +5,16 @@ import {
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { createHash, randomBytes } from "crypto";
+import type { CookieOptions } from "express";
 import { OAuth2Client } from "google-auth-library";
 import { SignJWT, jwtVerify } from "jose";
 import type { AuthUser } from "./auth.types";
 
-const TOKEN_TTL = "7d";
+/** Absolute session lifetime — matches cookie maxAge. */
+export const SESSION_TTL = "7d";
+export const SESSION_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+export const SESSION_COOKIE_NAME = "gantt_session";
+
 const STATE_TTL_MS = 10 * 60 * 1000;
 const EXCHANGE_TTL_MS = 60 * 1000;
 
@@ -242,6 +247,54 @@ export class AuthService {
     return { accessToken: pending.accessToken, user: pending.user };
   }
 
+  /** httpOnly session cookie — not readable by JS (XSS-resistant). */
+  sessionCookieOptions(): CookieOptions {
+    const secure = this.getFrontendOrigin().startsWith("https://");
+    return {
+      httpOnly: true,
+      secure,
+      sameSite: "lax",
+      path: "/",
+      maxAge: SESSION_MAX_AGE_MS,
+    };
+  }
+
+  clearSessionCookieOptions(): CookieOptions {
+    const { maxAge: _maxAge, ...opts } = this.sessionCookieOptions();
+    return opts;
+  }
+
+  /** Prefer Authorization Bearer, then the httpOnly session cookie. */
+  extractSessionToken(request: {
+    headers: { authorization?: string; cookie?: string };
+  }): string | null {
+    const header = request.headers.authorization;
+    if (header?.startsWith("Bearer ")) {
+      const bearer = header.slice("Bearer ".length).trim();
+      if (bearer) return bearer;
+    }
+    return this.readCookie(request.headers.cookie, SESSION_COOKIE_NAME);
+  }
+
+  private readCookie(
+    cookieHeader: string | undefined,
+    name: string
+  ): string | null {
+    if (!cookieHeader) return null;
+    for (const part of cookieHeader.split(";")) {
+      const trimmed = part.trim();
+      const eq = trimmed.indexOf("=");
+      if (eq < 0) continue;
+      if (trimmed.slice(0, eq) !== name) continue;
+      try {
+        return decodeURIComponent(trimmed.slice(eq + 1));
+      } catch {
+        return trimmed.slice(eq + 1);
+      }
+    }
+    return null;
+  }
+
   async verifyAppToken(token: string): Promise<AuthUser> {
     const secret = this.jwtSecret();
     try {
@@ -327,7 +380,7 @@ export class AuthService {
       .setProtectedHeader({ alg: "HS256" })
       .setSubject(user.id)
       .setIssuedAt()
-      .setExpirationTime(TOKEN_TTL)
+      .setExpirationTime(SESSION_TTL)
       .sign(this.jwtSecret());
   }
 

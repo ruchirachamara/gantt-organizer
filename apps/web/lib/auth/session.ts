@@ -18,55 +18,20 @@ export const displayName = (user: AuthUser): string => {
   return user.email ?? "Signed in";
 };
 
-const TOKEN_KEY = "gantt-access-token";
-const USER_KEY = "gantt-auth-user";
+/** Legacy keys — cleared on load/logout so old JWTs are not left in localStorage. */
+const LEGACY_TOKEN_KEY = "gantt-access-token";
+const LEGACY_USER_KEY = "gantt-auth-user";
 
-export const getAccessToken = (): string | null => {
-  if (typeof window === "undefined") return null;
+/** Drop any pre-cookie JWT that may still sit in localStorage. */
+export const clearLegacySessionStorage = (): void => {
+  if (typeof window === "undefined") return;
   try {
-    return window.localStorage.getItem(TOKEN_KEY);
-  } catch {
-    return null;
-  }
-};
-
-export const getStoredUser = (): AuthUser | null => {
-  if (typeof window === "undefined") return null;
-  try {
-    const raw = window.localStorage.getItem(USER_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as AuthUser;
-    return parsed?.id ? parsed : null;
-  } catch {
-    return null;
-  }
-};
-
-export const setSession = (accessToken: string, user: AuthUser): void => {
-  window.localStorage.setItem(TOKEN_KEY, accessToken);
-  window.localStorage.setItem(USER_KEY, JSON.stringify(user));
-};
-
-export const clearSession = (): void => {
-  try {
-    window.localStorage.removeItem(TOKEN_KEY);
-    window.localStorage.removeItem(USER_KEY);
+    window.localStorage.removeItem(LEGACY_TOKEN_KEY);
+    window.localStorage.removeItem(LEGACY_USER_KEY);
   } catch {
     /* ignore */
   }
 };
-
-/** Client ID present means the product expects Google SSO (Nest still needs secret). */
-export const isGoogleConfigured = (): boolean =>
-  Boolean(process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID?.trim());
-
-/** Client ID present means the product expects LinkedIn SSO (Nest still needs secret). */
-export const isLinkedInConfigured = (): boolean =>
-  Boolean(process.env.NEXT_PUBLIC_LINKEDIN_CLIENT_ID?.trim());
-
-/** At least one SSO provider is advertised on the web app. */
-export const isSsoConfigured = (): boolean =>
-  isGoogleConfigured() || isLinkedInConfigured();
 
 /**
  * Browser → Next rewrite prefix only. Always same-origin `/api/...`
@@ -80,6 +45,34 @@ export const apiBase = (): string => {
   }
   return raw.replace(/\/$/, "") || "/api";
 };
+
+/** Same-origin API calls that send the httpOnly session cookie. */
+export const apiFetch = (
+  path: string,
+  init: RequestInit = {}
+): Promise<Response> => {
+  const headers = new Headers(init.headers);
+  if (init.body && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+  return fetch(`${apiBase()}${path.startsWith("/") ? path : `/${path}`}`, {
+    ...init,
+    credentials: "include",
+    headers,
+  });
+};
+
+/** Client ID present means the product expects Google SSO (Nest still needs secret). */
+export const isGoogleConfigured = (): boolean =>
+  Boolean(process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID?.trim());
+
+/** Client ID present means the product expects LinkedIn SSO (Nest still needs secret). */
+export const isLinkedInConfigured = (): boolean =>
+  Boolean(process.env.NEXT_PUBLIC_LINKEDIN_CLIENT_ID?.trim());
+
+/** At least one SSO provider is advertised on the web app. */
+export const isSsoConfigured = (): boolean =>
+  isGoogleConfigured() || isLinkedInConfigured();
 
 /** Nest-owned Google OAuth entry (via Next proxy). */
 export const googleLoginUrl = (): string => `${apiBase()}/auth/google`;

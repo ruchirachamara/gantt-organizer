@@ -10,16 +10,13 @@ import {
   type ReactNode,
 } from "react";
 import {
-  apiBase,
-  clearSession,
-  getAccessToken,
-  getStoredUser,
+  apiFetch,
+  clearLegacySessionStorage,
   googleLoginUrl,
   isGoogleConfigured,
   isLinkedInConfigured,
   isSsoConfigured,
   linkedInLoginUrl,
-  setSession,
   type AuthUser,
 } from "./session";
 
@@ -32,7 +29,6 @@ type AuthContextValue = {
   linkedInConfigured: boolean;
   busy: boolean;
   error: string | null;
-  accessToken: string | null;
   /** Nest-owned Google OAuth redirect. */
   startGoogleLogin: () => void;
   /** Nest-owned LinkedIn OAuth redirect. */
@@ -51,46 +47,28 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const linkedInConfigured = isLinkedInConfigured();
   const configured = isSsoConfigured();
   const [user, setUser] = useState<AuthUser | null>(null);
-  const [accessToken, setAccessToken] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const token = getAccessToken();
-    const stored = getStoredUser();
-    if (!token || !stored) {
-      clearSession();
-      setUser(null);
-      setAccessToken(null);
-      setReady(true);
-      return;
-    }
+    clearLegacySessionStorage();
 
-    void fetch(`${apiBase()}/auth/me`, {
-      headers: { Authorization: `Bearer ${token}` },
-    })
+    void apiFetch("/auth/me")
       .then(async (res) => {
         if (!res.ok) {
-          clearSession();
           setUser(null);
-          setAccessToken(null);
           return;
         }
         const body = (await res.json()) as { user?: AuthUser };
         if (body.user?.id) {
           setUser(body.user);
-          setAccessToken(token);
-          setSession(token, body.user);
         } else {
-          clearSession();
           setUser(null);
-          setAccessToken(null);
         }
       })
       .catch(() => {
-        setUser(stored);
-        setAccessToken(token);
+        setUser(null);
       })
       .finally(() => setReady(true));
   }, []);
@@ -125,32 +103,38 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch(`${apiBase()}/auth/exchange`, {
+      const res = await apiFetch("/auth/exchange", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ code }),
       });
       const body = (await res.json().catch(() => null)) as {
-        accessToken?: string;
         user?: AuthUser;
         message?: string | string[];
       } | null;
-      if (!res.ok || !body?.accessToken || !body.user) {
+      if (!res.ok || !body?.user) {
         const msg = Array.isArray(body?.message)
           ? body.message.join(", ")
           : body?.message;
         throw new Error(msg || "Login exchange failed");
       }
-      setSession(body.accessToken, body.user);
-      setAccessToken(body.accessToken);
+      clearLegacySessionStorage();
       setUser(body.user);
     } catch (err) {
-      // Do not wipe an already-established session (e.g. Strict Mode double-invoke).
-      if (!getAccessToken()) {
-        clearSession();
-        setAccessToken(null);
-        setUser(null);
+      // Recover if a prior Strict Mode exchange already set the cookie.
+      try {
+        const me = await apiFetch("/auth/me");
+        if (me.ok) {
+          const body = (await me.json()) as { user?: AuthUser };
+          if (body.user?.id) {
+            setUser(body.user);
+            setBusy(false);
+            return;
+          }
+        }
+      } catch {
+        /* ignore */
       }
+      setUser(null);
       setError(err instanceof Error ? err.message : "Sign-in failed");
       throw err;
     } finally {
@@ -159,10 +143,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   }, []);
 
   const signOut = useCallback(() => {
-    clearSession();
-    setAccessToken(null);
+    clearLegacySessionStorage();
     setUser(null);
     setError(null);
+    void apiFetch("/auth/logout", { method: "POST" }).catch(() => {
+      /* cookie clear is best-effort */
+    });
   }, []);
 
   const value = useMemo(
@@ -174,7 +160,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       linkedInConfigured,
       busy,
       error,
-      accessToken,
       startGoogleLogin,
       startLinkedInLogin,
       exchangeLoginCode,
@@ -190,7 +175,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       linkedInConfigured,
       busy,
       error,
-      accessToken,
       startGoogleLogin,
       startLinkedInLogin,
       exchangeLoginCode,

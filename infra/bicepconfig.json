@@ -1,0 +1,7 @@
+{
+  "formatting": {
+    "indentKind": "Space",
+    "indentSize": 2,
+    "insertFinalNewline": true
+  }
+}

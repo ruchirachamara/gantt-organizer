@@ -8,7 +8,7 @@ import {
   UseGuards,
 } from "@nestjs/common";
 import type { Response } from "express";
-import { AuthService } from "./auth.service";
+import { AuthService, SESSION_COOKIE_NAME } from "./auth.service";
 import { CurrentUser } from "./auth.decorators";
 import type { AuthUser } from "./auth.types";
 import { ExchangeCodeDto } from "./dto/exchange-code.dto";
@@ -74,10 +74,32 @@ export class AuthController {
     );
   }
 
-  /** One-time code → app JWT (keeps the access token out of long-lived URL history). */
+  /**
+   * One-time code → httpOnly session cookie.
+   * JWT never goes into localStorage / JS-readable storage.
+   */
   @Post("exchange")
-  exchange(@Body() body: ExchangeCodeDto) {
-    return this.auth.exchangeCode(body.code);
+  exchange(
+    @Body() body: ExchangeCodeDto,
+    @Res({ passthrough: true }) res: Response
+  ) {
+    const { accessToken, user } = this.auth.exchangeCode(body.code);
+    res.cookie(
+      SESSION_COOKIE_NAME,
+      accessToken,
+      this.auth.sessionCookieOptions()
+    );
+    return { user };
+  }
+
+  /** Clear the httpOnly session cookie. */
+  @Post("logout")
+  logout(@Res({ passthrough: true }) res: Response) {
+    res.clearCookie(
+      SESSION_COOKIE_NAME,
+      this.auth.clearSessionCookieOptions()
+    );
+    return { ok: true };
   }
 
   private async finishOAuthCallback(

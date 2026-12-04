@@ -13,18 +13,13 @@ export class JwtAuthGuard implements CanActivate {
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<{
-      headers: { authorization?: string };
+      headers: { authorization?: string; cookie?: string };
       user?: AuthUser;
     }>();
 
-    const header = request.headers.authorization;
-    if (!header?.startsWith("Bearer ")) {
-      throw new UnauthorizedException("Missing Bearer token");
-    }
-
-    const token = header.slice("Bearer ".length).trim();
+    const token = this.auth.extractSessionToken(request);
     if (!token) {
-      throw new UnauthorizedException("Missing Bearer token");
+      throw new UnauthorizedException("Missing session");
     }
 
     request.user = await this.auth.verifyAppToken(token);

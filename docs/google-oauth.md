@@ -1,7 +1,7 @@
 # SSO (Nest redirect) — Google & LinkedIn
 
 Sign-in is owned by the Nest API (authorization-code redirect). No Supabase.
-Google and LinkedIn use the same exchange → app JWT pattern.
+Google and LinkedIn use the same exchange → httpOnly session cookie pattern.
 
 ## Flow
 
@@ -12,9 +12,20 @@ Google and LinkedIn use the same exchange → app JWT pattern.
    `GET /auth/google/callback` or `GET /auth/linkedin/callback`
 4. Nest exchanges the code, creates a short-lived exchange code, redirects to  
    `{FRONTEND_ORIGIN}/auth/callback?code=...`
-5. Web app calls `POST /api/auth/exchange` → stores app JWT → opens the Gantt UI
+5. Web app calls `POST /api/auth/exchange` → Nest sets an **httpOnly** `gantt_session`
+   cookie (7-day app JWT; `Secure` when the frontend origin is HTTPS; `SameSite=Lax`)
+6. Subsequent `/api/*` calls send that cookie (no JWT in `localStorage`)
+7. `POST /api/auth/logout` clears the cookie
 
 You can enable either provider or both. Buttons for missing env vars stay disabled.
+
+### Session policy
+
+| Setting | Value |
+| ------- | ----- |
+| Absolute timeout | **7 days** (JWT `exp` + cookie `maxAge`) |
+| Idle timeout | None (re-login only after expiry, logout, or invalid cookie) |
+| Token storage | httpOnly cookie via the Next `/api` proxy — not readable by JS |
 
 ---
 

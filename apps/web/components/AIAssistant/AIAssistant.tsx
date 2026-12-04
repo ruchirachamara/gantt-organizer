@@ -6,7 +6,7 @@ import {
   type ChangeEvent,
   type KeyboardEvent,
 } from "react";
-import { getAccessToken } from "@/lib/auth/session";
+import { readApiError } from "@/lib/apiError";
 import type { TimelineData } from "@/lib/types";
 
 interface AIAssistantProps {
@@ -46,12 +46,11 @@ export function AIAssistant({
     setPreview(null);
 
     try {
-      const token = getAccessToken();
       const res = await fetch("/api/ai", {
         method: "POST",
+        credentials: "include",
         headers: {
           "Content-Type": "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({ prompt: text, data, today }),
       });
@@ -59,10 +58,11 @@ export function AIAssistant({
         summary?: string;
         data?: TimelineData;
         error?: string;
+        message?: string | string[];
       };
 
       if (!res.ok) {
-        setError(json.error ?? "Request failed");
+        setError(readApiError(json));
         return;
       }
 
@@ -119,7 +119,7 @@ export function AIAssistant({
         <span className="text-[11px] font-semibold uppercase tracking-[.06em] text-muted">
           AI assistant
         </span>
-        <span className="text-[11px] text-muted">· powered by Gemini</span>
+        <span className="text-[11px] text-muted">· powered by Claude</span>
       </button>
 
       {open && (
@@ -143,9 +143,10 @@ export function AIAssistant({
               type="button"
               className="btn btn-primary w-full shrink-0 sm:w-auto"
               disabled={loading || !prompt.trim() || !signedIn}
+              aria-busy={loading}
               onClick={() => void submit()}
             >
-              {loading ? "Thinking…" : "Ask AI"}
+              Ask AI
             </button>
           </div>
 
@@ -155,7 +156,25 @@ export function AIAssistant({
             </p>
           )}
 
-          {preview && (
+          {loading && (
+            <div
+              className="mt-3 rounded-lg border border-line-strong bg-[#f8f9fb] px-3 py-2.5"
+              aria-busy="true"
+              aria-label="Generating proposal"
+            >
+              <div className="flex flex-col gap-2">
+                <div className="skeleton h-3 w-28" />
+                <div className="skeleton h-3 w-full max-w-[420px]" />
+                <div className="skeleton h-3 w-[72%] max-w-[300px]" />
+              </div>
+              <div className="mt-2.5 flex flex-wrap gap-2">
+                <div className="skeleton h-9 w-[118px] rounded-lg" />
+                <div className="skeleton h-9 w-[72px] rounded-lg" />
+              </div>
+            </div>
+          )}
+
+          {preview && !loading && (
             <div className="mt-3 rounded-lg border border-line-strong bg-[#f8f9fb] px-3 py-2.5">
               <p className="m-0 text-[13px] text-ink">
                 <span className="font-semibold">Proposed changes: </span>

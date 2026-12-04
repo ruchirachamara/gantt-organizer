@@ -1,7 +1,7 @@
 import { isValidTimeline, type TimelineData } from "./types";
 import { getDefaultData } from "./defaultData";
 import { toDays, todayIso } from "./date";
-import { apiBase, getAccessToken } from "./auth/session";
+import { apiFetch } from "./auth/session";
 
 export type PersistTarget = "cloud" | "session";
 
@@ -9,6 +9,11 @@ export type LoadResult = {
   data: TimelineData;
   target: PersistTarget;
   userId: string | null;
+};
+
+export type LoadOptions = {
+  /** When true, load/save against the cloud API using the httpOnly session cookie. */
+  signedIn?: boolean;
 };
 
 let sessionData: TimelineData | null = null;
@@ -83,18 +88,11 @@ const apiError = async (res: Response, fallback: string): Promise<string> => {
   return body?.error ?? fallback;
 };
 
-const timelineUrl = () => `${apiBase()}/timelines/me`;
-
-const authHeaders = (token: string): HeadersInit => ({
-  Authorization: `Bearer ${token}`,
-  "Content-Type": "application/json",
-});
-
-const loadCloudData = async (token: string): Promise<TimelineData | null> => {
-  const res = await fetch(timelineUrl(), {
-    method: "GET",
-    headers: authHeaders(token),
-  });
+const loadCloudData = async (): Promise<TimelineData | null> => {
+  const res = await apiFetch("/timelines/me", { method: "GET" });
+  if (res.status === 401 || res.status === 403) {
+    throw new Error("Session expired");
+  }
   if (res.status === 404) return null;
   if (!res.ok) {
     throw new Error(await apiError(res, `Failed to load timeline (${res.status})`));
@@ -103,46 +101,46 @@ const loadCloudData = async (token: string): Promise<TimelineData | null> => {
   return isValidTimeline(body.data) ? body.data : null;
 };
 
-const saveCloudData = async (
-  token: string,
-  timeline: TimelineData
-): Promise<void> => {
-  const res = await fetch(timelineUrl(), {
+const saveCloudData = async (timeline: TimelineData): Promise<void> => {
+  const res = await apiFetch("/timelines/me", {
     method: "PUT",
-    headers: authHeaders(token),
     body: JSON.stringify({ data: timeline }),
   });
+  if (res.status === 401 || res.status === 403) {
+    throw new Error("Session expired");
+  }
   if (!res.ok) {
     throw new Error(await apiError(res, `Failed to save timeline (${res.status})`));
   }
 };
 
-export const loadData = async (): Promise<LoadResult> => {
+export const loadData = async (
+  options?: LoadOptions
+): Promise<LoadResult> => {
   if (typeof window === "undefined") {
     return { data: cloneDefault(), target: "session", userId: null };
   }
 
-  const token = getAccessToken();
-  if (!token) {
+  if (!options?.signedIn) {
     const { data } = refreshStaleSample(getSessionData());
     setSessionData(data);
     return { data, target: "session", userId: null };
   }
 
   try {
-    const cloud = await loadCloudData(token);
+    const cloud = await loadCloudData();
     if (cloud) {
       const { data, didRefresh } = refreshStaleSample(cloud);
       if (didRefresh) {
         // Persisted demo seed was far from today — replace and save.
-        await saveCloudData(token, data);
+        await saveCloudData(data);
       }
       setSessionData(data);
       return { data, target: "cloud", userId: "me" };
     }
 
     const { data: seed } = refreshStaleSample(getSessionData());
-    await saveCloudData(token, seed);
+    await saveCloudData(seed);
     setSessionData(seed);
     return { data: seed, target: "cloud", userId: "me" };
   } catch (err) {
@@ -155,17 +153,16 @@ export const loadData = async (): Promise<LoadResult> => {
 
 export const saveData = async (
   data: TimelineData,
-  _options?: { userId?: string | null; target?: PersistTarget }
+  options?: { userId?: string | null; target?: PersistTarget }
 ): Promise<PersistTarget> => {
   if (typeof window === "undefined") return "session";
 
   setSessionData(data);
 
-  const token = getAccessToken();
-  if (!token) return "session";
+  if (!options?.userId) return "session";
 
   try {
-    await saveCloudData(token, data);
+    await saveCloudData(data);
     return "cloud";
   } catch (err) {
     console.error("Cloud save failed; keeping session only:", err);

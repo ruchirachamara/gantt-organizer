@@ -1,0 +1,16 @@
+**/node_modules
+**/.next
+**/dist
+.git
+.github
+.cursor
+**/.env
+**/.env.*
+!**/.env*.example
+**/README.md
+**/*.md
+.vercel
+vercel.json
+apps/web/vercel.json
+agent-transcripts
+terminals

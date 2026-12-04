@@ -19,6 +19,7 @@ These are **not** vulnerabilities in Gantt Timelines:
 
 ## Practices for production
 
-- Keep `GOOGLE_CLIENT_SECRET` and `JWT_SECRET` only in server env (never `NEXT_PUBLIC_*`)
+- Keep `GOOGLE_CLIENT_SECRET`, `JWT_SECRET`, `DATA_ENCRYPTION_KEY`, and `ANTHROPIC_API_KEY` only in API/server env (never `NEXT_PUBLIC_*`)
+- The Claude AI assistant runs on Nest (`POST /ai`); the web app must not hold Anthropic credentials
 - Publish the Google OAuth consent screen only when ready for public users
 - Rotate the client secret if it was ever shared outside a private password manager

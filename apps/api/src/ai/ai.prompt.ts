@@ -1,4 +1,4 @@
-import type { TimelineData } from "../types";
+import type { TimelineData } from "../timelines/timeline.types";
 
 export const compactTimeline = (data: TimelineData): TimelineData => {
   return {
@@ -16,7 +16,7 @@ export const compactTimeline = (data: TimelineData): TimelineData => {
       })),
     })),
   };
-}
+};
 
 export const buildSystemPrompt = (): string => {
   return `You are a scheduling assistant for a Gantt timeline app.
@@ -32,7 +32,7 @@ Rules:
 - Shift deadlines with their tasks unless told otherwise.
 - Return the COMPLETE "projects" array, not a diff.
 - "summary": one short sentence.`;
-}
+};
 
 export const buildUserMessage = (
   prompt: string,
@@ -42,4 +42,4 @@ export const buildUserMessage = (
   return `Today: ${today}
 Timeline: ${JSON.stringify(compactTimeline(data))}
 Instruction: ${prompt.trim()}`;
-}
+};

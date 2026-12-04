@@ -40,7 +40,7 @@ async function bootstrap() {
   app.enableCors({
     origin: parseOrigins(),
     credentials: true,
-    allowedHeaders: ["Content-Type", "Authorization"],
+    allowedHeaders: ["Content-Type", "Authorization", "Cookie"],
     methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
   });
   app.useGlobalPipes(

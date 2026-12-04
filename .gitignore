@@ -27,6 +27,10 @@ yarn-error.log*
 .env*.local
 apps/api/.env
 
+# Azure App Onboard session artifacts
+.copilot-azure/
+
 # typescript
 *.tsbuildinfo
 apps/web/next-env.d.ts
+infra/main.json

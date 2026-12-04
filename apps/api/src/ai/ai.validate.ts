@@ -1,9 +1,15 @@
-import { toDays } from "../date";
-import type { Project, Task, TimelineData } from "../types";
+import type { Project, Task, TimelineData } from "../timelines/timeline.types";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const MS_PER_DAY = 864e5;
 
-const isIsoDate = (s: unknown): s is string => typeof s === "string" && ISO_DATE.test(s);
+const toDays = (isoStr: string): number => {
+  const [y, m, d] = isoStr.split("-").map(Number);
+  return Math.floor(Date.UTC(y, m - 1, d) / MS_PER_DAY);
+};
+
+const isIsoDate = (s: unknown): s is string =>
+  typeof s === "string" && ISO_DATE.test(s);
 
 const parseTask = (raw: unknown): Task | null => {
   if (!raw || typeof raw !== "object") return null;
@@ -23,13 +29,14 @@ const parseTask = (raw: unknown): Task | null => {
     start: t.start,
     end: t.end,
   };
-}
+};
 
 const parseProject = (raw: unknown): Project | null => {
   if (!raw || typeof raw !== "object") return null;
   const p = raw as Project;
   if (typeof p.id !== "string" || typeof p.name !== "string") return null;
-  if (typeof p.color !== "string" || !/^#[0-9A-Fa-f]{6}$/.test(p.color)) return null;
+  if (typeof p.color !== "string" || !/^#[0-9A-Fa-f]{6}$/.test(p.color))
+    return null;
   if (!isIsoDate(p.deadline)) return null;
   if (!Array.isArray(p.tasks)) return null;
 
@@ -47,13 +54,16 @@ const parseProject = (raw: unknown): Project | null => {
     deadline: p.deadline,
     tasks,
   };
-}
+};
 
 export type ParseResult =
   | { ok: true; summary: string; data: TimelineData }
   | { ok: false; error: string };
 
-export const parseAiResponse = (text: string, original: TimelineData): ParseResult => {
+export const parseAiResponse = (
+  text: string,
+  original: TimelineData
+): ParseResult => {
   let raw: unknown;
   try {
     raw = JSON.parse(text);
@@ -65,7 +75,10 @@ export const parseAiResponse = (text: string, original: TimelineData): ParseResu
     return { ok: false, error: "AI response was not an object" };
   }
 
-  const { summary, projects } = raw as { summary?: unknown; projects?: unknown };
+  const { summary, projects } = raw as {
+    summary?: unknown;
+    projects?: unknown;
+  };
   if (typeof summary !== "string" || !summary.trim()) {
     return { ok: false, error: "AI response missing summary" };
   }
@@ -107,4 +120,4 @@ export const parseAiResponse = (text: string, original: TimelineData): ParseResu
     summary: summary.trim(),
     data: { projects: parsed },
   };
-}
+};
