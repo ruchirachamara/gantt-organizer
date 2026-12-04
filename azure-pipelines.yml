@@ -11,11 +11,31 @@
 #   3. Optional helper: scripts/create-ado-service-connection.sh (needs ADO PAT)
 #   4. Commit this file to the ADO repo branch the pipeline uses (usually main).
 
-# Disabled: Microsoft-hosted needs a parallel-job grant; self-hosted needs an
-# online agent in pool "Default". Prefer GitHub Actions (.github/workflows/deploy-azure.yml)
-# or: ./scripts/deploy-azure.sh
-trigger: none
-pr: none
+# Uses self-hosted pool "Default" (avoids Microsoft-hosted parallel-job grant).
+# Keep an agent online: ./scripts/setup-self-hosted-agent.sh
+trigger:
+  branches:
+    include:
+      - main
+  paths:
+    include:
+      - apps/web/**
+      - apps/api/**
+      - package.json
+      - package-lock.json
+      - azure-pipelines.yml
+
+pr:
+  branches:
+    include:
+      - main
+  paths:
+    include:
+      - apps/web/**
+      - apps/api/**
+      - package.json
+      - package-lock.json
+      - azure-pipelines.yml
 
 variables:
   nodeVersion: "20.x"

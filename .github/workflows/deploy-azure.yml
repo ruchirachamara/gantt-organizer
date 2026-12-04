@@ -1,16 +1,8 @@
 # Deploy without Azure DevOps hosted/self-hosted agents.
 name: Deploy to Azure
 
+# Optional backup only — primary CI is Azure DevOps (azure-pipelines.yml).
 on:
-  push:
-    branches: [main]
-    paths:
-      - "apps/web/**"
-      - "apps/api/**"
-      - "package.json"
-      - "package-lock.json"
-      - "azure-pipelines.yml"
-      - ".github/workflows/deploy-azure.yml"
   workflow_dispatch:
 
 permissions:
