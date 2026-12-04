@@ -112,7 +112,7 @@ stages:
           - task: AzureCLI@2
             displayName: ACR build + update gantt-web
             inputs:
-              azureSubscription: $(azureServiceConnection)
+              azureSubscription: gantt-azure-sc
               scriptType: bash
               scriptLocation: inlineScript
               inlineScript: |
