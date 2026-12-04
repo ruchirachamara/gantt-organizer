@@ -4,14 +4,12 @@
 # - Update only the matching Container Apps
 #
 # Setup in Azure DevOps:
-#   1. Create a pipeline from this file (repo root).
-#   2. Variable group or pipeline variables:
-#        azureServiceConnection  — ARM service connection name
-#        acrName                 — ACR name (no .azurecr.io)
-#        resourceGroup           — resource group for Container Apps
-#        webContainerApp         — e.g. gantt-web
-#        apiContainerApp         — e.g. gantt-api
-#        apiInternalUrl          — e.g. http://gantt-api (same-env DNS) or https://...azurecontainerapps.io
+#   1. Create ARM service connection named exactly: gantt-azure-sc
+#      (Project settings → Service connections → Azure Resource Manager)
+#      Scope: subscription or RG rg-gantt-dev-4ad4; grant access to all pipelines.
+#   2. Defaults below match the Azure deploy; override in pipeline UI if needed.
+#   3. Optional helper: scripts/create-ado-service-connection.sh (needs ADO PAT)
+#   4. Commit this file to the ADO repo branch the pipeline uses (usually main).
 
 trigger:
   branches:
@@ -40,6 +38,17 @@ pr:
 variables:
   nodeVersion: "20.x"
   imageTag: "$(Build.SourceVersion)"
+  # Defaults for this Azure deploy (override in pipeline UI if needed).
+  # Service connection name must match Project Settings → Service connections.
+  azureServiceConnection: "gantt-azure-sc"
+  acrName: "crganttdev4ad4"
+  resourceGroup: "rg-gantt-dev-4ad4"
+  webContainerApp: "gantt-web"
+  apiContainerApp: "gantt-api"
+  apiInternalUrl: "http://gantt-api"
+  # Public OAuth client IDs (safe to set as pipeline variables; secrets stay in Key Vault / API).
+  googleClientId: "877410117514-3jerojqs4kffa1n1jotie0qt2br18h8c.apps.googleusercontent.com"
+  linkedinClientId: "78df3yiwfz2dqu"
 
 stages:
   - stage: Detect
@@ -47,8 +56,9 @@ stages:
     jobs:
       - job: Paths
         displayName: Path filters
+        # Self-hosted (Default pool) — avoids Microsoft-hosted parallel-job grant/billing
         pool:
-          vmImage: ubuntu-latest
+          name: Default
         steps:
           - checkout: self
             fetchDepth: 0
@@ -105,13 +115,14 @@ stages:
       - job: Web
         displayName: Web → ACR → Container App
         pool:
-          vmImage: ubuntu-latest
+          name: Default
         steps:
           - checkout: self
 
           - task: AzureCLI@2
             displayName: ACR build + update gantt-web
             inputs:
+              # Literal name required at compile time; must match Project Settings → Service connections
               azureSubscription: gantt-azure-sc
               scriptType: bash
               scriptLocation: inlineScript
@@ -128,6 +139,9 @@ stages:
                   --image "gantt-web:latest" \
                   --file apps/web/Dockerfile \
                   --build-arg "API_PROXY_TARGET=$(apiInternalUrl)" \
+                  --build-arg "NEXT_PUBLIC_GOOGLE_CLIENT_ID=$(googleClientId)" \
+                  --build-arg "NEXT_PUBLIC_LINKEDIN_CLIENT_ID=$(linkedinClientId)" \
+                  --build-arg "NEXT_PUBLIC_API_URL=/api" \
                   .
 
                 az containerapp update \
@@ -143,14 +157,15 @@ stages:
       - job: Api
         displayName: API → ACR → Container App
         pool:
-          vmImage: ubuntu-latest
+          name: Default
         steps:
           - checkout: self
 
           - task: AzureCLI@2
             displayName: ACR build + update gantt-api
             inputs:
-              azureSubscription: $(azureServiceConnection)
+              # Literal name required at compile time; must match Project Settings → Service connections
+              azureSubscription: gantt-azure-sc
               scriptType: bash
               scriptLocation: inlineScript
               inlineScript: |
