@@ -49,12 +49,13 @@ stages:
     displayName: SonarCloud scan
     jobs:
       - job: SonarCloud
-        displayName: Vulnerability / quality scan
+        displayName: Scan Source Code vulnerability
         pool:
           name: Default
         steps:
           - checkout: self
             fetchDepth: 0
+            displayName: Checkout repository
 
           - task: AzureKeyVault@2
             displayName: Load SonarCloud token from Key Vault
@@ -75,8 +76,17 @@ stages:
                 echo "##vso[task.logissue type=error]Java is required for sonar-scanner. Rebuild/restart the Docker ADO agent image (includes OpenJDK)."
                 exit 1
               fi
+              if ! command -v node >/dev/null 2>&1; then
+                echo "##vso[task.logissue type=error]Node.js is required for Sonar JS/TS analysis. Rebuild/restart the Docker ADO agent (Node 22)."
+                exit 1
+              fi
+              echo "Java: $(java -version 2>&1 | head -1)"
+              echo "Node: $(node -v)"
+            displayName: Validate Java / Node / Sonar token
 
-              # Ensure the SonarCloud project exists (Cloud no longer auto-provisions on first scan).
+          - bash: |
+              set -euo pipefail
+              TOKEN="$(sonar-token)"
               HTTP=$(curl -sS -o /tmp/sonar-create.json -w "%{http_code}" -u "${TOKEN}:" \
                 -X POST "https://sonarcloud.io/api/projects/create" \
                 --data-urlencode "organization=$(sonarOrganization)" \
@@ -88,9 +98,11 @@ stages:
                 echo "SonarCloud project already exists"
               else
                 echo "Project create HTTP $HTTP: $(cat /tmp/sonar-create.json 2>/dev/null || true)"
-                # Continue — analysis may still succeed if the project already exists under another error shape.
               fi
+            displayName: Ensure SonarCloud project exists
 
+          - bash: |
+              set -euo pipefail
               ARCH=$(uname -m)
               case "$ARCH" in
                 aarch64|arm64) SCANNER_ARCH=linux-aarch64 ;;
@@ -103,13 +115,14 @@ stages:
               curl -fsSL "https://binaries.sonarsource.com/Distribution/sonar-scanner-cli/sonar-scanner-cli-${SCANNER_VERSION}-${SCANNER_ARCH}.zip" -o "$SCANNER_DIR/scanner.zip"
               unzip -q -o "$SCANNER_DIR/scanner.zip" -d "$SCANNER_DIR"
               SCANNER_HOME=$(find "$SCANNER_DIR" -maxdepth 1 -type d -name "sonar-scanner-*" | head -1)
-              export PATH="$SCANNER_HOME/bin:$PATH"
+              echo "##vso[task.setvariable variable=SCANNER_HOME]$SCANNER_HOME"
+              echo "Installed sonar-scanner at $SCANNER_HOME"
+            displayName: Download SonarScanner CLI
 
-              if ! command -v node >/dev/null 2>&1; then
-                echo "##vso[task.logissue type=error]Node.js is required for Sonar JS/TS analysis. Rebuild/restart the Docker ADO agent (Node 22)."
-                exit 1
-              fi
-
+          - bash: |
+              set -euo pipefail
+              TOKEN="$(sonar-token)"
+              export PATH="$(SCANNER_HOME)/bin:$PATH"
               set +e
               sonar-scanner \
                 -Dsonar.host.url=https://sonarcloud.io \
@@ -121,7 +134,6 @@ stages:
               set -e
 
               # Exit 3 = quality gate failed after a successful upload (scanner convention).
-              # Keep CI green so deploy can proceed; surface findings as a warning + dashboard link.
               if [ "$SCAN_RC" -eq 0 ]; then
                 echo "SonarCloud analysis and quality gate passed."
               elif [ "$SCAN_RC" -eq 3 ]; then
@@ -131,7 +143,7 @@ stages:
                 echo "##vso[task.logissue type=error]SonarCloud scanner failed with exit code $SCAN_RC."
                 exit "$SCAN_RC"
               fi
-            displayName: Provision project + run SonarScanner
+            displayName: Run Code Analysis
 
   - stage: Detect
     displayName: Detect changed apps
@@ -146,6 +158,7 @@ stages:
         steps:
           - checkout: self
             fetchDepth: 0
+            displayName: Checkout repository
 
           - bash: |
               set -euo pipefail
@@ -197,11 +210,12 @@ stages:
     condition: and(succeeded(), eq(dependencies.Detect.outputs['Paths.detect.deployWeb'], 'true'))
     jobs:
       - job: Web
-        displayName: Web → ACR → Container App
+        displayName: Build web
         pool:
           name: Default
         steps:
           - checkout: self
+            displayName: Checkout repository
 
           - task: AzureKeyVault@2
             displayName: Load OAuth client IDs from Key Vault
@@ -211,31 +225,32 @@ stages:
               SecretsFilter: google-client-id,linkedin-client-id
               RunAsPreJob: false
 
+          - bash: |
+              set -euo pipefail
+              GOOGLE_ID="$(google-client-id)"
+              LINKEDIN_ID="$(linkedin-client-id)"
+              if [ -z "$GOOGLE_ID" ] && [ -z "$LINKEDIN_ID" ]; then
+                echo "##vso[task.logissue type=error]Key Vault secrets google-client-id / linkedin-client-id are empty."
+                exit 1
+              fi
+              if ! grep -q 'ARG NEXT_PUBLIC_GOOGLE_CLIENT_ID' apps/web/Dockerfile; then
+                echo "##vso[task.logissue type=error]apps/web/Dockerfile is missing NEXT_PUBLIC_* build args. Sync Dockerfile from main before deploying web."
+                exit 1
+              fi
+              echo "Google client id length=${#GOOGLE_ID}, LinkedIn length=${#LINKEDIN_ID}"
+            displayName: Validate web Dockerfile / OAuth secrets
+
           - task: AzureCLI@2
-            displayName: ACR build + update gantt-web
+            displayName: ACR build gantt-web
             inputs:
-              # Literal name required at compile time; must match Project Settings → Service connections
               azureSubscription: gantt-azure-sc
               scriptType: bash
               scriptLocation: inlineScript
               inlineScript: |
                 set -euo pipefail
                 ACR="$(acrName)"
-                LOGIN_SERVER=$(az acr show -n "$ACR" --query loginServer -o tsv)
-                IMAGE="$LOGIN_SERVER/gantt-web:$(imageTag)"
-                # Values come from AzureKeyVault@2 (secret variables; not logged)
                 GOOGLE_ID="$(google-client-id)"
                 LINKEDIN_ID="$(linkedin-client-id)"
-                if [ -z "$GOOGLE_ID" ] && [ -z "$LINKEDIN_ID" ]; then
-                  echo "##vso[task.logissue type=error]Key Vault secrets google-client-id / linkedin-client-id are empty."
-                  exit 1
-                fi
-                if ! grep -q 'ARG NEXT_PUBLIC_GOOGLE_CLIENT_ID' apps/web/Dockerfile; then
-                  echo "##vso[task.logissue type=error]apps/web/Dockerfile is missing NEXT_PUBLIC_* build args. Sync Dockerfile from main before deploying web."
-                  exit 1
-                fi
-                echo "Building web with Google client id length=${#GOOGLE_ID}, LinkedIn length=${#LINKEDIN_ID}"
-
                 az acr build \
                   --registry "$ACR" \
                   --image "gantt-web:$(imageTag)" \
@@ -247,6 +262,17 @@ stages:
                   --build-arg "NEXT_PUBLIC_API_URL=/api" \
                   .
 
+          - task: AzureCLI@2
+            displayName: Update Container App gantt-web
+            inputs:
+              azureSubscription: gantt-azure-sc
+              scriptType: bash
+              scriptLocation: inlineScript
+              inlineScript: |
+                set -euo pipefail
+                ACR="$(acrName)"
+                LOGIN_SERVER=$(az acr show -n "$ACR" --query loginServer -o tsv)
+                IMAGE="$LOGIN_SERVER/gantt-web:$(imageTag)"
                 az containerapp update \
                   --name "$(webContainerApp)" \
                   --resource-group "$(resourceGroup)" \
@@ -258,16 +284,32 @@ stages:
     condition: and(succeeded(), eq(dependencies.Detect.outputs['Paths.detect.deployApi'], 'true'))
     jobs:
       - job: Api
-        displayName: API → ACR → Container App
+        displayName: Build api
         pool:
           name: Default
         steps:
           - checkout: self
+            displayName: Checkout repository
 
           - task: AzureCLI@2
-            displayName: ACR build + update gantt-api
+            displayName: ACR build gantt-api
             inputs:
-              # Literal name required at compile time; must match Project Settings → Service connections
+              azureSubscription: gantt-azure-sc
+              scriptType: bash
+              scriptLocation: inlineScript
+              inlineScript: |
+                set -euo pipefail
+                ACR="$(acrName)"
+                az acr build \
+                  --registry "$ACR" \
+                  --image "gantt-api:$(imageTag)" \
+                  --image "gantt-api:latest" \
+                  --file apps/api/Dockerfile \
+                  .
+
+          - task: AzureCLI@2
+            displayName: Update Container App gantt-api
+            inputs:
               azureSubscription: gantt-azure-sc
               scriptType: bash
               scriptLocation: inlineScript
@@ -276,16 +318,7 @@ stages:
                 ACR="$(acrName)"
                 LOGIN_SERVER=$(az acr show -n "$ACR" --query loginServer -o tsv)
                 IMAGE="$LOGIN_SERVER/gantt-api:$(imageTag)"
-
-                az acr build \
-                  --registry "$ACR" \
-                  --image "gantt-api:$(imageTag)" \
-                  --image "gantt-api:latest" \
-                  --file apps/api/Dockerfile \
-                  .
-
                 az containerapp update \
                   --name "$(apiContainerApp)" \
                   --resource-group "$(resourceGroup)" \
                   --image "$IMAGE"
-
