@@ -7,10 +7,14 @@
 #   1. Create ARM service connection named exactly: gantt-azure-sc
 #      (Project settings → Service connections → Azure Resource Manager)
 #      Scope: subscription or RG rg-gantt-dev-4ad4; grant access to all pipelines.
-#   2. Defaults below match the Azure deploy; override in pipeline UI if needed.
-#   3. Optional helper: scripts/create-ado-service-connection.sh (needs ADO PAT)
-#   4. Commit this file to the ADO repo branch the pipeline uses (usually main).
+#   2. Grant that SP "Key Vault Secrets User" on kv-gantt-dev-4ad4.
+#   3. OAuth client IDs are read from Key Vault (google-client-id, linkedin-client-id).
+#   4. Store a SonarCloud user token as Key Vault secret sonar-token
+#      (https://sonarcloud.io/account/security — Analyze / Generate Tokens).
+#   5. Commit this file + sonar-project.properties to the ADO repo branch the pipeline uses.
 
+# Uses self-hosted pool "Default" (avoids Microsoft-hosted parallel-job grant).
+# Keep an agent online: ./scripts/setup-self-hosted-agent.sh
 trigger:
   branches:
     include:
@@ -22,6 +26,7 @@ trigger:
       - package.json
       - package-lock.json
       - azure-pipelines.yml
+      - sonar-project.properties
 
 pr:
   branches:
@@ -34,6 +39,7 @@ pr:
       - package.json
       - package-lock.json
       - azure-pipelines.yml
+      - sonar-project.properties
 
 variables:
   nodeVersion: "20.x"
@@ -46,13 +52,85 @@ variables:
   webContainerApp: "gantt-web"
   apiContainerApp: "gantt-api"
   apiInternalUrl: "http://gantt-api"
-  # Public OAuth client IDs (safe to set as pipeline variables; secrets stay in Key Vault / API).
-  googleClientId: "877410117514-3jerojqs4kffa1n1jotie0qt2br18h8c.apps.googleusercontent.com"
-  linkedinClientId: "78df3yiwfz2dqu"
+  keyVaultName: "kv-gantt-dev-4ad4"
+  # Org created for ADO/Microsoft Sonar identity (GitHub-bound ruchirachamara requires GitHub login).
+  sonarOrganization: "gantt-app-ado"
+  sonarProjectKey: "ruchirachamara_gantt-timelines"
+  # OAuth client IDs + sonar-token are loaded from Key Vault (not stored in YAML).
 
 stages:
+  - stage: Analyze
+    displayName: SonarCloud scan
+    jobs:
+      - job: SonarCloud
+        displayName: Vulnerability / quality scan
+        pool:
+          name: Default
+        steps:
+          - checkout: self
+            fetchDepth: 0
+
+          - task: AzureKeyVault@2
+            displayName: Load SonarCloud token from Key Vault
+            inputs:
+              azureSubscription: gantt-azure-sc
+              KeyVaultName: $(keyVaultName)
+              SecretsFilter: sonar-token
+              RunAsPreJob: false
+
+          - bash: |
+              set -euo pipefail
+              TOKEN="$(sonar-token)"
+              if [ -z "$TOKEN" ]; then
+                echo "##vso[task.logissue type=error]Key Vault secret sonar-token is empty. Create a SonarCloud token and store it as sonar-token in $(keyVaultName)."
+                exit 1
+              fi
+              if ! command -v java >/dev/null 2>&1; then
+                echo "##vso[task.logissue type=error]Java is required for sonar-scanner. Rebuild/restart the Docker ADO agent image (includes OpenJDK)."
+                exit 1
+              fi
+
+              # Ensure the SonarCloud project exists (Cloud no longer auto-provisions on first scan).
+              HTTP=$(curl -sS -o /tmp/sonar-create.json -w "%{http_code}" -u "${TOKEN}:" \
+                -X POST "https://sonarcloud.io/api/projects/create" \
+                --data-urlencode "organization=$(sonarOrganization)" \
+                --data-urlencode "project=$(sonarProjectKey)" \
+                --data-urlencode "name=gantt-timelines") || true
+              if [ "$HTTP" = "200" ]; then
+                echo "Created SonarCloud project $(sonarProjectKey)"
+              elif [ "$HTTP" = "400" ] && grep -qi "already\|exist" /tmp/sonar-create.json 2>/dev/null; then
+                echo "SonarCloud project already exists"
+              else
+                echo "Project create HTTP $HTTP: $(cat /tmp/sonar-create.json 2>/dev/null || true)"
+                # Continue — analysis may still succeed if the project already exists under another error shape.
+              fi
+
+              ARCH=$(uname -m)
+              case "$ARCH" in
+                aarch64|arm64) SCANNER_ARCH=linux-aarch64 ;;
+                x86_64|amd64) SCANNER_ARCH=linux-x64 ;;
+                *) echo "Unsupported arch: $ARCH"; exit 1 ;;
+              esac
+              SCANNER_VERSION=7.0.2.4839
+              SCANNER_DIR="$AGENT_TEMPDIRECTORY/sonar-scanner"
+              mkdir -p "$SCANNER_DIR"
+              curl -fsSL "https://binaries.sonarsource.com/Distribution/sonar-scanner-cli/sonar-scanner-cli-${SCANNER_VERSION}-${SCANNER_ARCH}.zip" -o "$SCANNER_DIR/scanner.zip"
+              unzip -q -o "$SCANNER_DIR/scanner.zip" -d "$SCANNER_DIR"
+              SCANNER_HOME=$(find "$SCANNER_DIR" -maxdepth 1 -type d -name "sonar-scanner-*" | head -1)
+              export PATH="$SCANNER_HOME/bin:$PATH"
+
+              sonar-scanner \
+                -Dsonar.host.url=https://sonarcloud.io \
+                -Dsonar.token="$TOKEN" \
+                -Dsonar.organization="$(sonarOrganization)" \
+                -Dsonar.projectKey="$(sonarProjectKey)" \
+                -Dsonar.qualitygate.wait=true
+            displayName: Provision project + run SonarScanner
+
   - stage: Detect
     displayName: Detect changed apps
+    dependsOn: Analyze
+    condition: succeeded()
     jobs:
       - job: Paths
         displayName: Path filters
@@ -119,6 +197,14 @@ stages:
         steps:
           - checkout: self
 
+          - task: AzureKeyVault@2
+            displayName: Load OAuth client IDs from Key Vault
+            inputs:
+              azureSubscription: gantt-azure-sc
+              KeyVaultName: $(keyVaultName)
+              SecretsFilter: google-client-id,linkedin-client-id
+              RunAsPreJob: false
+
           - task: AzureCLI@2
             displayName: ACR build + update gantt-web
             inputs:
@@ -131,7 +217,18 @@ stages:
                 ACR="$(acrName)"
                 LOGIN_SERVER=$(az acr show -n "$ACR" --query loginServer -o tsv)
                 IMAGE="$LOGIN_SERVER/gantt-web:$(imageTag)"
-                IMAGE_LATEST="$LOGIN_SERVER/gantt-web:latest"
+                # Values come from AzureKeyVault@2 (secret variables; not logged)
+                GOOGLE_ID="$(google-client-id)"
+                LINKEDIN_ID="$(linkedin-client-id)"
+                if [ -z "$GOOGLE_ID" ] && [ -z "$LINKEDIN_ID" ]; then
+                  echo "##vso[task.logissue type=error]Key Vault secrets google-client-id / linkedin-client-id are empty."
+                  exit 1
+                fi
+                if ! grep -q 'ARG NEXT_PUBLIC_GOOGLE_CLIENT_ID' apps/web/Dockerfile; then
+                  echo "##vso[task.logissue type=error]apps/web/Dockerfile is missing NEXT_PUBLIC_* build args. Sync Dockerfile from main before deploying web."
+                  exit 1
+                fi
+                echo "Building web with Google client id length=${#GOOGLE_ID}, LinkedIn length=${#LINKEDIN_ID}"
 
                 az acr build \
                   --registry "$ACR" \
@@ -139,8 +236,8 @@ stages:
                   --image "gantt-web:latest" \
                   --file apps/web/Dockerfile \
                   --build-arg "API_PROXY_TARGET=$(apiInternalUrl)" \
-                  --build-arg "NEXT_PUBLIC_GOOGLE_CLIENT_ID=$(googleClientId)" \
-                  --build-arg "NEXT_PUBLIC_LINKEDIN_CLIENT_ID=$(linkedinClientId)" \
+                  --build-arg "NEXT_PUBLIC_GOOGLE_CLIENT_ID=$GOOGLE_ID" \
+                  --build-arg "NEXT_PUBLIC_LINKEDIN_CLIENT_ID=$LINKEDIN_ID" \
                   --build-arg "NEXT_PUBLIC_API_URL=/api" \
                   .
 
