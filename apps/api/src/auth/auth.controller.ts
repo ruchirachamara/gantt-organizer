@@ -92,7 +92,7 @@ export class AuthController {
     return { user };
   }
 
-  /** Clear the httpOnly session cookie. */
+  /** Clear the httpOnly session cookie. @deprecated - use the web app's logout instead */
   @Post("logout")
   logout(@Res({ passthrough: true }) res: Response) {
     res.clearCookie(
