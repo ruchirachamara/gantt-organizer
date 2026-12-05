@@ -1,7 +1,7 @@
 # One pipeline, path-aware deploys for the monorepo.
 # - Detect which apps changed (web / api / shared root)
-# - Build + push only those images to ACR
-# - Update only the matching Container Apps
+# - Verify: local Build job, then Sonar "Scan Source Code vulnerability"
+# - Build + push only changed images to ACR / update Container Apps
 #
 # Setup in Azure DevOps:
 #   1. Create ARM service connection named exactly: gantt-azure-sc
@@ -16,7 +16,6 @@
 # Uses self-hosted pool "Default" (avoids Microsoft-hosted parallel-job grant).
 # Keep an agent online: ./scripts/setup-self-hosted-agent.sh
 # CI on every push/PR to main (any path). Path-aware deploy still happens in Detect.
-# ci-trigger-check: 1
 trigger:
   branches:
     include:
@@ -30,8 +29,6 @@ pr:
 variables:
   nodeVersion: "20.x"
   imageTag: "$(Build.SourceVersion)"
-  # Defaults for this Azure deploy (override in pipeline UI if needed).
-  # Service connection name must match Project Settings → Service connections.
   azureServiceConnection: "gantt-azure-sc"
   acrName: "crganttdev4ad4"
   resourceGroup: "rg-gantt-dev-4ad4"
@@ -39,17 +36,108 @@ variables:
   apiContainerApp: "gantt-api"
   apiInternalUrl: "http://gantt-api"
   keyVaultName: "kv-gantt-dev-4ad4"
-  # SonarCloud org "GANTT App" (key gantt-app-ado). GitHub-bound org ruchirachamara needs a GitHub-login token.
   sonarOrganization: "gantt-app-ado"
   sonarProjectKey: "ruchirachamara_gantt-timelines"
-  # OAuth client IDs + sonar-token are loaded from Key Vault (not stored in YAML).
 
 stages:
-  - stage: Analyze
-    displayName: SonarCloud scan
+  - stage: Detect
+    displayName: Detect changed apps
     jobs:
-      - job: SonarCloud
+      - job: Paths
+        displayName: Path filters
+        pool:
+          name: Default
+        steps:
+          - checkout: self
+            fetchDepth: 0
+            displayName: Checkout repository
+
+          - bash: |
+              set -euo pipefail
+
+              if [ "$(Build.Reason)" = "PullRequest" ]; then
+                BASE="origin/$(System.PullRequest.TargetBranch)"
+                BASE="${BASE#refs/heads/}"
+                BASE="origin/${BASE#origin/}"
+                git fetch origin "$(System.PullRequest.TargetBranch)" 2>/dev/null || true
+                CHANGED=$(git diff --name-only "$BASE"...HEAD)
+              else
+                if git rev-parse HEAD^ >/dev/null 2>&1; then
+                  CHANGED=$(git diff --name-only HEAD^ HEAD)
+                else
+                  CHANGED=$(git ls-files)
+                fi
+              fi
+
+              echo "Changed files:"
+              echo "$CHANGED"
+
+              WEB=false
+              API=false
+
+              if echo "$CHANGED" | grep -qE '^(apps/web/|package\.json|package-lock\.json|azure-pipelines\.yml|apps/web/Dockerfile)'; then
+                WEB=true
+              fi
+              if echo "$CHANGED" | grep -qE '^(apps/api/|package\.json|package-lock\.json|azure-pipelines\.yml|apps/api/Dockerfile)'; then
+                API=true
+              fi
+              if echo "$CHANGED" | grep -qE '^(package\.json|package-lock\.json|azure-pipelines\.yml)$'; then
+                WEB=true
+                API=true
+              fi
+
+              echo "##vso[task.setvariable variable=deployWeb;isOutput=true]$WEB"
+              echo "##vso[task.setvariable variable=deployApi;isOutput=true]$API"
+              echo "deployWeb=$WEB deployApi=$API"
+            name: detect
+            displayName: Set deployWeb / deployApi
+
+  - stage: Verify
+    displayName: verify
+    dependsOn: Detect
+    condition: succeeded()
+    jobs:
+      - job: Build
+        displayName: Build
+        pool:
+          name: Default
+        steps:
+          - checkout: self
+            displayName: Checkout repository
+
+          - bash: |
+              set -euo pipefail
+              node -v
+              npm -v
+            displayName: Print Node version
+
+          - bash: |
+              set -euo pipefail
+              npm ci
+            displayName: Install dependencies
+
+          - bash: |
+              set -euo pipefail
+              npm run lint -w @gantt/web
+            displayName: Run static analysis
+
+          - bash: |
+              set -euo pipefail
+              npm run build -w @gantt/api
+            displayName: Build api
+
+          - bash: |
+              set -euo pipefail
+              export NEXT_PUBLIC_GOOGLE_CLIENT_ID="${NEXT_PUBLIC_GOOGLE_CLIENT_ID:-ci-placeholder}"
+              export NEXT_PUBLIC_LINKEDIN_CLIENT_ID="${NEXT_PUBLIC_LINKEDIN_CLIENT_ID:-ci-placeholder}"
+              export NEXT_PUBLIC_API_URL="${NEXT_PUBLIC_API_URL:-/api}"
+              export API_PROXY_TARGET="${API_PROXY_TARGET:-http://localhost:3001}"
+              npm run build -w @gantt/web
+            displayName: Build web
+
+      - job: Scan
         displayName: Scan Source Code vulnerability
+        dependsOn: Build
         pool:
           name: Default
         steps:
@@ -69,19 +157,17 @@ stages:
               set -euo pipefail
               TOKEN="$(sonar-token)"
               if [ -z "$TOKEN" ]; then
-                echo "##vso[task.logissue type=error]Key Vault secret sonar-token is empty. Create a SonarCloud token and store it as sonar-token in $(keyVaultName)."
+                echo "##vso[task.logissue type=error]Key Vault secret sonar-token is empty."
                 exit 1
               fi
               if ! command -v java >/dev/null 2>&1; then
-                echo "##vso[task.logissue type=error]Java is required for sonar-scanner. Rebuild/restart the Docker ADO agent image (includes OpenJDK)."
+                echo "##vso[task.logissue type=error]Java is required for sonar-scanner."
                 exit 1
               fi
               if ! command -v node >/dev/null 2>&1; then
-                echo "##vso[task.logissue type=error]Node.js is required for Sonar JS/TS analysis. Rebuild/restart the Docker ADO agent (Node 22)."
+                echo "##vso[task.logissue type=error]Node.js is required for Sonar JS/TS analysis."
                 exit 1
               fi
-              echo "Java: $(java -version 2>&1 | head -1)"
-              echo "Node: $(node -v)"
             displayName: Validate Java / Node / Sonar token
 
           - bash: |
@@ -116,7 +202,6 @@ stages:
               unzip -q -o "$SCANNER_DIR/scanner.zip" -d "$SCANNER_DIR"
               SCANNER_HOME=$(find "$SCANNER_DIR" -maxdepth 1 -type d -name "sonar-scanner-*" | head -1)
               echo "##vso[task.setvariable variable=SCANNER_HOME]$SCANNER_HOME"
-              echo "Installed sonar-scanner at $SCANNER_HOME"
             displayName: Download SonarScanner CLI
 
           - bash: |
@@ -132,8 +217,6 @@ stages:
                 -Dsonar.qualitygate.wait=true
               SCAN_RC=$?
               set -e
-
-              # Exit 3 = quality gate failed after a successful upload (scanner convention).
               if [ "$SCAN_RC" -eq 0 ]; then
                 echo "SonarCloud analysis and quality gate passed."
               elif [ "$SCAN_RC" -eq 3 ]; then
@@ -143,70 +226,13 @@ stages:
                 echo "##vso[task.logissue type=error]SonarCloud scanner failed with exit code $SCAN_RC."
                 exit "$SCAN_RC"
               fi
-            displayName: Run Code Analysis
-
-  - stage: Detect
-    displayName: Detect changed apps
-    dependsOn: Analyze
-    condition: succeeded()
-    jobs:
-      - job: Paths
-        displayName: Path filters
-        # Self-hosted (Default pool) — avoids Microsoft-hosted parallel-job grant/billing
-        pool:
-          name: Default
-        steps:
-          - checkout: self
-            fetchDepth: 0
-            displayName: Checkout repository
-
-          - bash: |
-              set -euo pipefail
-
-              if [ "$(Build.Reason)" = "PullRequest" ]; then
-                BASE="origin/$(System.PullRequest.TargetBranch)"
-                # TargetBranch may be refs/heads/main
-                BASE="${BASE#refs/heads/}"
-                BASE="origin/${BASE#origin/}"
-                git fetch origin "$(System.PullRequest.TargetBranch)" 2>/dev/null || true
-                CHANGED=$(git diff --name-only "$BASE"...HEAD)
-              else
-                # Compare to previous commit on the branch; full build on first run
-                if git rev-parse HEAD^ >/dev/null 2>&1; then
-                  CHANGED=$(git diff --name-only HEAD^ HEAD)
-                else
-                  CHANGED=$(git ls-files)
-                fi
-              fi
-
-              echo "Changed files:"
-              echo "$CHANGED"
-
-              WEB=false
-              API=false
-
-              if echo "$CHANGED" | grep -qE '^(apps/web/|package\.json|package-lock\.json|azure-pipelines\.yml|apps/web/Dockerfile)'; then
-                WEB=true
-              fi
-              if echo "$CHANGED" | grep -qE '^(apps/api/|package\.json|package-lock\.json|azure-pipelines\.yml|apps/api/Dockerfile)'; then
-                API=true
-              fi
-
-              # Root lockfile / pipeline change → rebuild both
-              if echo "$CHANGED" | grep -qE '^(package\.json|package-lock\.json|azure-pipelines\.yml)$'; then
-                WEB=true
-                API=true
-              fi
-
-              echo "##vso[task.setvariable variable=deployWeb;isOutput=true]$WEB"
-              echo "##vso[task.setvariable variable=deployApi;isOutput=true]$API"
-              echo "deployWeb=$WEB deployApi=$API"
-            name: detect
-            displayName: Set deployWeb / deployApi
+            displayName: Scanning Source Code vulnerability
 
   - stage: Web
     displayName: Build & deploy web
-    dependsOn: Detect
+    dependsOn:
+      - Detect
+      - Verify
     condition: and(succeeded(), eq(dependencies.Detect.outputs['Paths.detect.deployWeb'], 'true'))
     jobs:
       - job: Web
@@ -234,7 +260,7 @@ stages:
                 exit 1
               fi
               if ! grep -q 'ARG NEXT_PUBLIC_GOOGLE_CLIENT_ID' apps/web/Dockerfile; then
-                echo "##vso[task.logissue type=error]apps/web/Dockerfile is missing NEXT_PUBLIC_* build args. Sync Dockerfile from main before deploying web."
+                echo "##vso[task.logissue type=error]apps/web/Dockerfile is missing NEXT_PUBLIC_* build args."
                 exit 1
               fi
               echo "Google client id length=${#GOOGLE_ID}, LinkedIn length=${#LINKEDIN_ID}"
@@ -280,7 +306,9 @@ stages:
 
   - stage: Api
     displayName: Build & deploy api
-    dependsOn: Detect
+    dependsOn:
+      - Detect
+      - Verify
     condition: and(succeeded(), eq(dependencies.Detect.outputs['Paths.detect.deployApi'], 'true'))
     jobs:
       - job: Api
