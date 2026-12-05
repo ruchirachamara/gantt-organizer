@@ -7,8 +7,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && curl -sLS https://packages.microsoft.com/keys/microsoft.asc | gpg --dearmor > /etc/apt/keyrings/microsoft.gpg \
     && echo "deb [arch=arm64 signed-by=/etc/apt/keyrings/microsoft.gpg] https://packages.microsoft.com/repos/azure-cli/ jammy main" \
        > /etc/apt/sources.list.d/azure-cli.list \
+    && curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
     && apt-get update \
-    && apt-get install -y azure-cli \
+    && apt-get install -y azure-cli nodejs \
     && rm -rf /var/lib/apt/lists/* \
     && useradd -m -s /bin/bash azp
 WORKDIR /azp
