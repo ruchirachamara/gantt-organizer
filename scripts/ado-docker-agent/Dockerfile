@@ -1,7 +1,8 @@
 FROM ubuntu:22.04
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    curl ca-certificates git jq libicu70 libssl3 sudo gnupg lsb-release apt-transport-https \
+    curl ca-certificates git jq unzip openjdk-17-jre-headless \
+    libicu70 libssl3 sudo gnupg lsb-release apt-transport-https \
     && mkdir -p /etc/apt/keyrings \
     && curl -sLS https://packages.microsoft.com/keys/microsoft.asc | gpg --dearmor > /etc/apt/keyrings/microsoft.gpg \
     && echo "deb [arch=arm64 signed-by=/etc/apt/keyrings/microsoft.gpg] https://packages.microsoft.com/repos/azure-cli/ jammy main" \
