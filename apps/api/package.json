@@ -11,6 +11,7 @@
     "start:watch": "node --watch -r ts-node/register/transpile-only src/main.ts"
   },
   "dependencies": {
+    "@anthropic-ai/foundry-sdk": "^1.1.1",
     "@anthropic-ai/sdk": "^1.14.0",
     "@azure/cosmos": "^4.10.2",
     "@nestjs/common": "^11.1.6",

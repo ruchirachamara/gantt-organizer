@@ -110,6 +110,7 @@ var apiSecretEnvVars = [
   { envName: 'JWT_SECRET', secretName: 'jwt-secret' }
   { envName: 'DATA_ENCRYPTION_KEY', secretName: 'data-encryption-key' }
   { envName: 'ANTHROPIC_API_KEY', secretName: 'anthropic-api-key' }
+  { envName: 'ANTHROPIC_FOUNDRY_API_KEY', secretName: 'anthropic-foundry-api-key' }
   { envName: 'GOOGLE_CLIENT_ID', secretName: 'google-client-id' }
   { envName: 'GOOGLE_CLIENT_SECRET', secretName: 'google-client-secret' }
   { envName: 'LINKEDIN_CLIENT_ID', secretName: 'linkedin-client-id' }
@@ -197,6 +198,18 @@ module apiApp 'container-app.bicep' = {
       {
         name: 'LINKEDIN_REDIRECT_URI'
         value: '${frontendOrigin}/api/auth/linkedin/callback'
+      }
+      {
+        name: 'ANTHROPIC_FOUNDRY_RESOURCE'
+        value: 'aifganttdev4ad4'
+      }
+      {
+        name: 'AI_MODEL'
+        value: 'claude-sonnet-4-6'
+      }
+      {
+        name: 'AI_FALLBACK_MODELS'
+        value: 'claude-haiku-4-5'
       }
     ]
   }

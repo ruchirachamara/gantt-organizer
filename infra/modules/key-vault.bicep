@@ -13,6 +13,9 @@ param dataEncryptionKey string
 param anthropicApiKey string
 
 @secure()
+param anthropicFoundryApiKey string = ''
+
+@secure()
 param googleClientId string
 
 @secure()
@@ -79,6 +82,14 @@ resource secretAnthropic 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = {
   name: 'anthropic-api-key'
   properties: {
     value: anthropicApiKey
+  }
+}
+
+resource secretAnthropicFoundry 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = if (!empty(anthropicFoundryApiKey)) {
+  parent: kv
+  name: 'anthropic-foundry-api-key'
+  properties: {
+    value: anthropicFoundryApiKey
   }
 }
 

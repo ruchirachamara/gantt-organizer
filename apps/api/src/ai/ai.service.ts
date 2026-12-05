@@ -1,4 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { AnthropicFoundry } from "@anthropic-ai/foundry-sdk";
 import {
   HttpException,
   HttpStatus,
@@ -13,7 +14,10 @@ import type { TimelineData } from "../timelines/timeline.types";
 import { buildSystemPrompt, buildUserMessage } from "./ai.prompt";
 import { parseAiResponse } from "./ai.validate";
 
-const DEFAULT_MODEL = "claude-opus-5-5";
+/** Default Foundry deployment name (override with AI_MODEL). */
+const DEFAULT_MODEL = "claude-sonnet-4-6";
+
+type ClaudeClient = Anthropic | AnthropicFoundry;
 
 @Injectable()
 export class AiService {
@@ -31,6 +35,36 @@ export class AiService {
       .filter(Boolean)
       .filter((m) => m !== preferred);
     return [...new Set([preferred, ...fallbacks])];
+  }
+
+  /** Prefer Azure AI Foundry; fall back to direct Anthropic API for local/dev. */
+  private createClient(): ClaudeClient {
+    const foundryKey = this.config
+      .get<string>("ANTHROPIC_FOUNDRY_API_KEY")
+      ?.trim();
+    const foundryResource = this.config
+      .get<string>("ANTHROPIC_FOUNDRY_RESOURCE")
+      ?.trim();
+    const foundryBaseUrl = this.config
+      .get<string>("ANTHROPIC_FOUNDRY_BASE_URL")
+      ?.trim();
+
+    if (foundryKey && (foundryResource || foundryBaseUrl)) {
+      return new AnthropicFoundry({
+        apiKey: foundryKey,
+        ...(foundryResource ? { resource: foundryResource } : {}),
+        ...(foundryBaseUrl ? { baseURL: foundryBaseUrl } : {}),
+      });
+    }
+
+    const apiKey = this.config.get<string>("ANTHROPIC_API_KEY")?.trim();
+    if (apiKey) {
+      return new Anthropic({ apiKey });
+    }
+
+    throw new ServiceUnavailableException(
+      "Claude is not configured. Set ANTHROPIC_FOUNDRY_API_KEY + ANTHROPIC_FOUNDRY_RESOURCE (Azure AI Foundry), or ANTHROPIC_API_KEY for direct Anthropic API."
+    );
   }
 
   private extractText(content: Anthropic.ContentBlock[]): string {
@@ -57,13 +91,13 @@ export class AiService {
 
   private friendlyError(err: unknown, triedModels: string[]): string {
     if (err instanceof Anthropic.AuthenticationError) {
-      return "Invalid Anthropic API key. Check ANTHROPIC_API_KEY on the API.";
+      return "Invalid Claude credentials. Check ANTHROPIC_FOUNDRY_API_KEY (Foundry) or ANTHROPIC_API_KEY on the API.";
     }
     if (err instanceof Anthropic.PermissionDeniedError) {
-      return "Anthropic API key is missing permission for this model.";
+      return "Claude credentials are missing permission for this model deployment.";
     }
     if (err instanceof Anthropic.NotFoundError) {
-      return `API model not available (tried: ${triedModels.join(", ")}).`;
+      return `Claude model/deployment not available (tried: ${triedModels.join(", ")}).`;
     }
     if (this.isRetryableError(err)) {
       return (
@@ -82,14 +116,7 @@ export class AiService {
     data: TimelineData,
     today: string
   ): Promise<{ summary: string; data: TimelineData; model: string }> {
-    const apiKey = this.config.get<string>("ANTHROPIC_API_KEY")?.trim();
-    if (!apiKey) {
-      throw new ServiceUnavailableException(
-        "ANTHROPIC_API_KEY is not set in the API environment."
-      );
-    }
-
-    const client = new Anthropic({ apiKey });
+    const client = this.createClient();
     const system = buildSystemPrompt();
     const models = this.resolveModels();
     const tried: string[] = [];
