@@ -205,11 +205,11 @@ module apiApp 'container-app.bicep' = {
       }
       {
         name: 'AI_MODEL'
-        value: 'claude-sonnet-4-6'
+        value: 'gpt-4o'
       }
       {
         name: 'AI_FALLBACK_MODELS'
-        value: 'claude-haiku-4-5'
+        value: ''
       }
     ]
   }
