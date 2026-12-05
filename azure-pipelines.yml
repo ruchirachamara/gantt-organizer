@@ -15,31 +15,16 @@
 
 # Uses self-hosted pool "Default" (avoids Microsoft-hosted parallel-job grant).
 # Keep an agent online: ./scripts/setup-self-hosted-agent.sh
+# CI on every push/PR to main (any path). Path-aware deploy still happens in Detect.
 trigger:
   branches:
     include:
       - main
-  paths:
-    include:
-      - apps/web/**
-      - apps/api/**
-      - package.json
-      - package-lock.json
-      - azure-pipelines.yml
-      - sonar-project.properties
 
 pr:
   branches:
     include:
       - main
-  paths:
-    include:
-      - apps/web/**
-      - apps/api/**
-      - package.json
-      - package-lock.json
-      - azure-pipelines.yml
-      - sonar-project.properties
 
 variables:
   nodeVersion: "20.x"
