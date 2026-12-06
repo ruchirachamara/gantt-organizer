@@ -1,6 +1,10 @@
 "use client";
 
+import { useEffect, useState, type FormEvent } from "react";
 import { useAuth } from "@/lib/auth/AuthProvider";
+import { useToast } from "@/components/Toast";
+
+type AuthMode = "signin" | "signup";
 
 export const LoginScreen = () => {
   const {
@@ -11,10 +15,125 @@ export const LoginScreen = () => {
     error,
     startGoogleLogin,
     startLinkedInLogin,
+    loginWithPassword,
+    registerWithPassword,
+    clearError,
   } = useAuth();
+  const toast = useToast();
+
+  const [mode, setMode] = useState<AuthMode>("signin");
+  const [identifier, setIdentifier] = useState("");
+  const [email, setEmail] = useState("");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+
+  useEffect(() => {
+    if (!error) return;
+    toast.error(error);
+    clearError();
+  }, [error, toast, clearError]);
+
+  const switchMode = (next: AuthMode) => {
+    setMode(next);
+    clearError();
+    setPassword("");
+    setConfirmPassword("");
+  };
+
+  const onSignIn = async (event: FormEvent) => {
+    event.preventDefault();
+    clearError();
+
+    if (!identifier.trim()) {
+      toast.error("Please enter your email or username.");
+      return;
+    }
+    if (!password) {
+      toast.error("Please enter your password.");
+      return;
+    }
+
+    try {
+      await loginWithPassword({
+        identifier: identifier.trim(),
+        password,
+      });
+    } catch {
+      /* error toasted via AuthProvider → useEffect */
+    }
+  };
+
+  const onSignUp = async (event: FormEvent) => {
+    event.preventDefault();
+    clearError();
+
+    if (!firstName.trim()) {
+      toast.error("Please enter your first name.");
+      return;
+    }
+    if (!lastName.trim()) {
+      toast.error("Please enter your last name.");
+      return;
+    }
+    if (!email.trim()) {
+      toast.error("Please enter your email.");
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      toast.error("Please enter a valid email address.");
+      return;
+    }
+    if (!username.trim()) {
+      toast.error("Please choose a username.");
+      return;
+    }
+    if (username.trim().length < 3) {
+      toast.error("Username must be at least 3 characters.");
+      return;
+    }
+    if (!/^[a-zA-Z0-9._]+$/.test(username.trim())) {
+      toast.error(
+        "Username may only contain letters, numbers, dots, and underscores."
+      );
+      return;
+    }
+    if (!password) {
+      toast.error("Please enter a password.");
+      return;
+    }
+    if (password.length < 8) {
+      toast.error("Password must be at least 8 characters.");
+      return;
+    }
+    if (!confirmPassword) {
+      toast.error("Please confirm your password.");
+      return;
+    }
+    if (password !== confirmPassword) {
+      toast.error("Passwords do not match.");
+      return;
+    }
+
+    try {
+      await registerWithPassword({
+        email: email.trim(),
+        username: username.trim(),
+        password,
+        confirmPassword,
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
+      });
+      toast.success("Account created — you’re signed in.");
+    } catch {
+      /* error toasted via AuthProvider → useEffect */
+    }
+  };
 
   return (
-    <div className="surface-atmosphere fixed inset-0 z-50 flex items-center justify-center overflow-hidden">
+    <div className="surface-atmosphere fixed inset-0 z-50 flex items-center justify-center overflow-y-auto py-8">
       <div
         aria-hidden
         className="surface-atmosphere-grid pointer-events-none absolute inset-0"
@@ -25,84 +144,255 @@ export const LoginScreen = () => {
           Gantt Timelines
         </p>
         <h1 className="mt-2 mb-0 text-[26px] leading-tight tracking-[-0.03em] text-ink [font-weight:680]">
-          Sign in to continue
+          {mode === "signin" ? "Sign in to continue" : "Create your account"}
         </h1>
         <p className="mt-2 mb-0 text-[14px] leading-relaxed text-muted">
-          Continue with Google or LinkedIn. Sign-in is handled securely by the
-          API with a full redirect — ready for public users.
+          {mode === "signin"
+            ? "Sign in with email and password, or continue with Google or LinkedIn."
+            : "Register with your details. You’ll be signed in automatically afterward."}
         </p>
 
-        <div className="mt-7 flex flex-col gap-2.5">
+        <div
+          className="mt-5 grid grid-cols-2 gap-1 rounded-lg border border-line bg-[#f4f6f9] p-1"
+          role="tablist"
+          aria-label="Authentication mode"
+        >
           <button
             type="button"
-            className="btn btn-primary flex w-full items-center justify-center gap-2.5 py-3 text-[14px] disabled:cursor-not-allowed disabled:opacity-70"
-            disabled={busy || !googleConfigured}
-            onClick={() => startGoogleLogin()}
+            role="tab"
+            aria-selected={mode === "signin"}
+            className={`rounded-md px-3 py-2 text-[13px] transition-colors ${
+              mode === "signin"
+                ? "bg-panel text-ink shadow-sm [font-weight:600]"
+                : "bg-transparent text-muted hover:text-ink"
+            }`}
+            onClick={() => switchMode("signin")}
+            disabled={busy}
           >
-            <GoogleMark />
-            {busy ? "Redirecting…" : "Continue with Google"}
+            Sign in
           </button>
-
           <button
             type="button"
-            className="btn btn-ghost flex w-full items-center justify-center gap-2.5 border border-line py-3 text-[14px] disabled:cursor-not-allowed disabled:opacity-70"
-            disabled={busy || !linkedInConfigured}
-            onClick={() => startLinkedInLogin()}
+            role="tab"
+            aria-selected={mode === "signup"}
+            className={`rounded-md px-3 py-2 text-[13px] transition-colors ${
+              mode === "signup"
+                ? "bg-panel text-ink shadow-sm [font-weight:600]"
+                : "bg-transparent text-muted hover:text-ink"
+            }`}
+            onClick={() => switchMode("signup")}
+            disabled={busy}
           >
-            <LinkedInMark />
-            {busy ? "Redirecting…" : "Continue with LinkedIn"}
+            Sign up
           </button>
         </div>
 
-        {(error || !configured) && (
-          <div className="mt-4 rounded-lg border border-[#e7b4b8] bg-[#fbeced] px-3 py-2.5 text-[12px] leading-snug text-[#8a2a32]">
-            {error ? (
-              <p className="m-0">{error}</p>
-            ) : (
-              <>
-                <p className="m-0">
-                  No SSO provider is configured yet. Add Google and/or LinkedIn
-                  OAuth credentials, then restart{" "}
-                  <code className="font-mono text-[11px]">npm run dev</code>.
-                </p>
-                <ol className="mb-0 mt-2 list-decimal pl-4">
-                  <li>
-                    Google: Web client + redirect{" "}
-                    <code className="font-mono text-[11px]">
-                      http://localhost:3001/auth/google/callback
-                    </code>
-                  </li>
-                  <li>
-                    LinkedIn: app + redirect{" "}
-                    <code className="font-mono text-[11px]">
-                      http://localhost:3010/api/auth/linkedin/callback
-                    </code>
-                  </li>
-                  <li>
-                    Web:{" "}
-                    <code className="font-mono text-[11px]">
-                      NEXT_PUBLIC_GOOGLE_CLIENT_ID
-                    </code>
-                    ,{" "}
-                    <code className="font-mono text-[11px]">
-                      NEXT_PUBLIC_LINKEDIN_CLIENT_ID
-                    </code>
-                  </li>
-                  <li>
-                    API: matching{" "}
-                    <code className="font-mono text-[11px]">*_CLIENT_ID</code> /{" "}
-                    <code className="font-mono text-[11px]">*_CLIENT_SECRET</code>{" "}
-                    /{" "}
-                    <code className="font-mono text-[11px]">*_REDIRECT_URI</code>
-                  </li>
-                </ol>
-              </>
-            )}
+        {mode === "signin" ? (
+          <form
+            className="mt-5 flex flex-col gap-3"
+            onSubmit={onSignIn}
+            noValidate
+          >
+            <label className="block">
+              <span className="mb-[5px] block text-[11px] font-semibold uppercase tracking-[.04em] text-muted">
+                Email or username
+              </span>
+              <input
+                className="field-input"
+                type="text"
+                autoComplete="username"
+                value={identifier}
+                onChange={(e) => setIdentifier(e.target.value)}
+                disabled={busy}
+              />
+            </label>
+            <label className="block">
+              <span className="mb-[5px] block text-[11px] font-semibold uppercase tracking-[.04em] text-muted">
+                Password
+              </span>
+              <input
+                className="field-input"
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                disabled={busy}
+              />
+            </label>
+            <button
+              type="submit"
+              className="btn btn-primary mt-1 w-full py-3 text-[14px] disabled:cursor-not-allowed disabled:opacity-70"
+              disabled={busy}
+            >
+              {busy ? "Signing in…" : "Sign in"}
+            </button>
+          </form>
+        ) : (
+          <form
+            className="mt-5 flex flex-col gap-3"
+            onSubmit={onSignUp}
+            noValidate
+          >
+            <div className="grid grid-cols-2 gap-2.5">
+              <label className="block">
+                <span className="mb-[5px] block text-[11px] font-semibold uppercase tracking-[.04em] text-muted">
+                  First name
+                </span>
+                <input
+                  className="field-input"
+                  type="text"
+                  autoComplete="given-name"
+                  value={firstName}
+                  onChange={(e) => setFirstName(e.target.value)}
+                  disabled={busy}
+                />
+              </label>
+              <label className="block">
+                <span className="mb-[5px] block text-[11px] font-semibold uppercase tracking-[.04em] text-muted">
+                  Last name
+                </span>
+                <input
+                  className="field-input"
+                  type="text"
+                  autoComplete="family-name"
+                  value={lastName}
+                  onChange={(e) => setLastName(e.target.value)}
+                  disabled={busy}
+                />
+              </label>
+            </div>
+            <label className="block">
+              <span className="mb-[5px] block text-[11px] font-semibold uppercase tracking-[.04em] text-muted">
+                Email
+              </span>
+              <input
+                className="field-input"
+                type="email"
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                disabled={busy}
+              />
+            </label>
+            <label className="block">
+              <span className="mb-[5px] block text-[11px] font-semibold uppercase tracking-[.04em] text-muted">
+                Username
+              </span>
+              <input
+                className="field-input"
+                type="text"
+                autoComplete="username"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                disabled={busy}
+              />
+            </label>
+            <label className="block">
+              <span className="mb-[5px] block text-[11px] font-semibold uppercase tracking-[.04em] text-muted">
+                Password
+              </span>
+              <input
+                className="field-input"
+                type="password"
+                autoComplete="new-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                disabled={busy}
+              />
+            </label>
+            <label className="block">
+              <span className="mb-[5px] block text-[11px] font-semibold uppercase tracking-[.04em] text-muted">
+                Confirm password
+              </span>
+              <input
+                className="field-input"
+                type="password"
+                autoComplete="new-password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                disabled={busy}
+              />
+            </label>
+            <button
+              type="submit"
+              className="btn btn-primary mt-1 w-full py-3 text-[14px] disabled:cursor-not-allowed disabled:opacity-70"
+              disabled={busy}
+            >
+              {busy ? "Creating account…" : "Create account"}
+            </button>
+          </form>
+        )}
+
+        {mode === "signin" && (
+          <>
+            <div className="my-5 flex items-center gap-3">
+              <div className="h-px flex-1 bg-line" />
+              <span className="text-[11px] uppercase tracking-[0.06em] text-muted">
+                Or continue with
+              </span>
+              <div className="h-px flex-1 bg-line" />
+            </div>
+
+            <div className="flex flex-col gap-2.5">
+              <button
+                type="button"
+                className="btn btn-primary flex w-full items-center justify-center gap-2.5 py-3 text-[14px] disabled:cursor-not-allowed disabled:opacity-70"
+                disabled={busy || !googleConfigured}
+                onClick={() => startGoogleLogin()}
+              >
+                <GoogleMark />
+                Continue with Google
+              </button>
+
+              <button
+                type="button"
+                className="btn btn-ghost flex w-full items-center justify-center gap-2.5 border border-line py-3 text-[14px] disabled:cursor-not-allowed disabled:opacity-70"
+                disabled={busy || !linkedInConfigured}
+                onClick={() => startLinkedInLogin()}
+              >
+                <LinkedInMark />
+                Continue with LinkedIn
+              </button>
+            </div>
+          </>
+        )}
+
+        {mode === "signin" && !configured && (
+          <div className="mt-4 rounded-lg border border-line bg-[#f4f6f9] px-3 py-2.5 text-[12px] leading-snug text-muted">
+            <p className="m-0">
+              SSO is optional. You can sign in with email and password, or add
+              Google/LinkedIn OAuth credentials and restart{" "}
+              <code className="font-mono text-[11px]">npm run dev</code>.
+            </p>
           </div>
         )}
 
         <p className="mt-6 mb-0 text-center text-[11px] text-muted">
-          New here? Sign-in creates your account automatically.
+          {mode === "signin" ? (
+            <>
+              New here?{" "}
+              <button
+                type="button"
+                className="cursor-pointer border-0 bg-transparent p-0 text-[11px] text-accent underline-offset-2 hover:underline"
+                onClick={() => switchMode("signup")}
+                disabled={busy}
+              >
+                Sign up
+              </button>
+            </>
+          ) : (
+            <>
+              Already have an account?{" "}
+              <button
+                type="button"
+                className="cursor-pointer border-0 bg-transparent p-0 text-[11px] text-accent underline-offset-2 hover:underline"
+                onClick={() => switchMode("signin")}
+                disabled={busy}
+              >
+                Sign in
+              </button>
+            </>
+          )}
         </p>
       </main>
     </div>

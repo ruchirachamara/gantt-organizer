@@ -4,19 +4,63 @@ import {
   Get,
   Post,
   Query,
+  Req,
   Res,
   UseGuards,
 } from "@nestjs/common";
-import type { Response } from "express";
-import { AuthService, SESSION_COOKIE_NAME } from "./auth.service";
+import type { Request, Response } from "express";
+import {
+  AuthService,
+  REFRESH_COOKIE_NAME,
+  SESSION_COOKIE_NAME,
+} from "./auth.service";
 import { CurrentUser } from "./auth.decorators";
 import type { AuthUser } from "./auth.types";
 import { ExchangeCodeDto } from "./dto/exchange-code.dto";
+import { LoginDto } from "./dto/login.dto";
+import { RegisterDto } from "./dto/register.dto";
 import { JwtAuthGuard } from "./jwt-auth.guard";
 
 @Controller("auth")
 export class AuthController {
   constructor(private readonly auth: AuthService) {}
+
+  /** Email/password registration — issues access + refresh cookies. */
+  @Post("register")
+  async register(
+    @Body() body: RegisterDto,
+    @Res({ passthrough: true }) res: Response
+  ) {
+    const pair = await this.auth.register(body);
+    this.setAuthCookies(res, pair.accessToken, pair.refreshToken);
+    return { user: pair.user };
+  }
+
+  /** Email/username + password login — issues access + refresh cookies. */
+  @Post("login")
+  async login(
+    @Body() body: LoginDto,
+    @Res({ passthrough: true }) res: Response
+  ) {
+    const pair = await this.auth.login(body);
+    this.setAuthCookies(res, pair.accessToken, pair.refreshToken);
+    return { user: pair.user };
+  }
+
+  /**
+   * Rotate refresh token and mint a new short-lived access token.
+   * Refresh cookie is one-time use (rotated on every call).
+   */
+  @Post("refresh")
+  async refresh(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response
+  ) {
+    const presented = this.auth.extractRefreshToken(req);
+    const pair = await this.auth.refresh(presented ?? undefined);
+    this.setAuthCookies(res, pair.accessToken, pair.refreshToken);
+    return { user: pair.user };
+  }
 
   /** Start Google OAuth — browser redirect handled by Nest. */
   @Get("google")
@@ -75,31 +119,55 @@ export class AuthController {
   }
 
   /**
-   * One-time code → httpOnly session cookie.
-   * JWT never goes into localStorage / JS-readable storage.
+   * One-time code → httpOnly access + refresh cookies.
+   * JWTs never go into localStorage / JS-readable storage.
    */
   @Post("exchange")
   exchange(
     @Body() body: ExchangeCodeDto,
     @Res({ passthrough: true }) res: Response
   ) {
-    const { accessToken, user } = this.auth.exchangeCode(body.code);
-    res.cookie(
-      SESSION_COOKIE_NAME,
-      accessToken,
-      this.auth.sessionCookieOptions()
+    const { accessToken, refreshToken, user } = this.auth.exchangeCode(
+      body.code
     );
+    this.setAuthCookies(res, accessToken, refreshToken);
     return { user };
   }
 
-  /** Clear the httpOnly session cookie */
+  /** Clear cookies and revoke the presented refresh token. */
   @Post("logout")
-  logout(@Res({ passthrough: true }) res: Response) {
+  async logout(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response
+  ) {
+    const refresh = this.auth.extractRefreshToken(req);
+    await this.auth.revokeRefreshToken(refresh ?? undefined);
     res.clearCookie(
       SESSION_COOKIE_NAME,
-      this.auth.clearSessionCookieOptions()
+      this.auth.clearAccessCookieOptions()
+    );
+    res.clearCookie(
+      REFRESH_COOKIE_NAME,
+      this.auth.clearRefreshCookieOptions()
     );
     return { ok: true };
+  }
+
+  private setAuthCookies(
+    res: Response,
+    accessToken: string,
+    refreshToken: string
+  ): void {
+    res.cookie(
+      SESSION_COOKIE_NAME,
+      accessToken,
+      this.auth.accessCookieOptions()
+    );
+    res.cookie(
+      REFRESH_COOKIE_NAME,
+      refreshToken,
+      this.auth.refreshCookieOptions()
+    );
   }
 
   private async finishOAuthCallback(

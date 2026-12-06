@@ -1,6 +1,7 @@
 export type AuthUser = {
   id: string;
   email?: string;
+  username?: string;
   name?: string;
   givenName?: string;
   familyName?: string;
@@ -15,7 +16,7 @@ export const displayName = (user: AuthUser): string => {
   if (first) return first;
   const full = user.name?.trim();
   if (full) return full;
-  return user.email ?? "Signed in";
+  return user.email ?? user.username ?? "Signed in";
 };
 
 /** Legacy keys — cleared on load/logout so old JWTs are not left in localStorage. */
@@ -46,20 +47,65 @@ export const apiBase = (): string => {
   return raw.replace(/\/$/, "") || "/api";
 };
 
-/** Same-origin API calls that send the httpOnly session cookie. */
-export const apiFetch = (
+const AUTH_NO_REFRESH = new Set([
+  "/auth/login",
+  "/auth/register",
+  "/auth/refresh",
+  "/auth/logout",
+  "/auth/exchange",
+]);
+
+let refreshInFlight: Promise<boolean> | null = null;
+
+/** Attempt a single refresh; concurrent callers share the same promise. */
+export const tryRefreshSession = (): Promise<boolean> => {
+  if (!refreshInFlight) {
+    refreshInFlight = fetch(
+      `${apiBase()}/auth/refresh`,
+      {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+      }
+    )
+      .then((res) => res.ok)
+      .catch(() => false)
+      .finally(() => {
+        refreshInFlight = null;
+      });
+  }
+  return refreshInFlight;
+};
+
+/**
+ * Same-origin API calls that send httpOnly access + refresh cookies.
+ * On 401, tries `/auth/refresh` once then retries the original request.
+ */
+export const apiFetch = async (
   path: string,
   init: RequestInit = {}
 ): Promise<Response> => {
+  const normalized = path.startsWith("/") ? path : `/${path}`;
   const headers = new Headers(init.headers);
   if (init.body && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
-  return fetch(`${apiBase()}${path.startsWith("/") ? path : `/${path}`}`, {
-    ...init,
-    credentials: "include",
-    headers,
-  });
+
+  const doFetch = (): Promise<Response> =>
+    fetch(`${apiBase()}${normalized}`, {
+      ...init,
+      credentials: "include",
+      headers,
+    });
+
+  const res = await doFetch();
+  if (res.status !== 401 || AUTH_NO_REFRESH.has(normalized)) {
+    return res;
+  }
+
+  const refreshed = await tryRefreshSession();
+  if (!refreshed) return res;
+  return doFetch();
 };
 
 /** Client ID present means the product expects Google SSO (Nest still needs secret). */
@@ -79,3 +125,54 @@ export const googleLoginUrl = (): string => `${apiBase()}/auth/google`;
 
 /** Nest-owned LinkedIn OAuth entry (via Next proxy). */
 export const linkedInLoginUrl = (): string => `${apiBase()}/auth/linkedin`;
+
+export type RegisterInput = {
+  email: string;
+  username: string;
+  password: string;
+  confirmPassword: string;
+  firstName: string;
+  lastName: string;
+};
+
+export type LoginInput = {
+  identifier: string;
+  password: string;
+};
+
+const readAuthError = async (res: Response): Promise<string> => {
+  const body = (await res.json().catch(() => null)) as {
+    message?: string | string[];
+  } | null;
+  if (Array.isArray(body?.message)) return body.message.join(", ");
+  if (typeof body?.message === "string" && body.message.trim()) {
+    return body.message;
+  }
+  return res.statusText || "Request failed";
+};
+
+export const postLogin = async (
+  input: LoginInput
+): Promise<{ user: AuthUser }> => {
+  const res = await apiFetch("/auth/login", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) throw new Error(await readAuthError(res));
+  const body = (await res.json()) as { user?: AuthUser };
+  if (!body.user?.id) throw new Error("Login did not return a user");
+  return { user: body.user };
+};
+
+export const postRegister = async (
+  input: RegisterInput
+): Promise<{ user: AuthUser }> => {
+  const res = await apiFetch("/auth/register", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) throw new Error(await readAuthError(res));
+  const body = (await res.json()) as { user?: AuthUser };
+  if (!body.user?.id) throw new Error("Registration did not return a user");
+  return { user: body.user };
+};

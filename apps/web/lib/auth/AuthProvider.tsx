@@ -17,7 +17,12 @@ import {
   isLinkedInConfigured,
   isSsoConfigured,
   linkedInLoginUrl,
+  postLogin,
+  postRegister,
+  tryRefreshSession,
   type AuthUser,
+  type LoginInput,
+  type RegisterInput,
 } from "./session";
 
 type AuthContextValue = {
@@ -35,12 +40,37 @@ type AuthContextValue = {
   startLinkedInLogin: () => void;
   /** Finish login after Nest redirects back with a one-time code. */
   exchangeLoginCode: (code: string) => Promise<void>;
+  /** Email/username + password. */
+  loginWithPassword: (input: LoginInput) => Promise<void>;
+  /** Create a local account and establish a session. */
+  registerWithPassword: (input: RegisterInput) => Promise<void>;
   signOut: () => void;
   clearError: () => void;
   setErrorMessage: (message: string) => void;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
+
+const loadSessionUser = async (): Promise<AuthUser | null> => {
+  const me = await apiFetch("/auth/me");
+  if (me.ok) {
+    const body = (await me.json()) as { user?: AuthUser };
+    if (body.user?.id) return body.user;
+  }
+
+  // Access cookie may have expired — try refresh once, then re-check /me.
+  if (me.status === 401) {
+    const refreshed = await tryRefreshSession();
+    if (refreshed) {
+      const retry = await apiFetch("/auth/me");
+      if (retry.ok) {
+        const body = (await retry.json()) as { user?: AuthUser };
+        if (body.user?.id) return body.user;
+      }
+    }
+  }
+  return null;
+};
 
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const googleConfigured = isGoogleConfigured();
@@ -54,22 +84,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   useEffect(() => {
     clearLegacySessionStorage();
 
-    void apiFetch("/auth/me")
-      .then(async (res) => {
-        if (!res.ok) {
-          setUser(null);
-          return;
-        }
-        const body = (await res.json()) as { user?: AuthUser };
-        if (body.user?.id) {
-          setUser(body.user);
-        } else {
-          setUser(null);
-        }
-      })
-      .catch(() => {
-        setUser(null);
-      })
+    void loadSessionUser()
+      .then((next) => setUser(next))
+      .catch(() => setUser(null))
       .finally(() => setReady(true));
   }, []);
 
@@ -122,20 +139,53 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     } catch (err) {
       // Recover if a prior Strict Mode exchange already set the cookie.
       try {
-        const me = await apiFetch("/auth/me");
-        if (me.ok) {
-          const body = (await me.json()) as { user?: AuthUser };
-          if (body.user?.id) {
-            setUser(body.user);
-            setBusy(false);
-            return;
-          }
+        const recovered = await loadSessionUser();
+        if (recovered) {
+          setUser(recovered);
+          setBusy(false);
+          return;
         }
       } catch {
         /* ignore */
       }
       setUser(null);
       setError(err instanceof Error ? err.message : "Sign-in failed");
+      throw err;
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+
+  const loginWithPassword = useCallback(async (input: LoginInput) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const { user: next } = await postLogin(input);
+      clearLegacySessionStorage();
+      setUser(next);
+    } catch (err) {
+      setUser(null);
+      const message =
+        err instanceof Error ? err.message : "Sign-in failed";
+      setError(message);
+      throw err;
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+
+  const registerWithPassword = useCallback(async (input: RegisterInput) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const { user: next } = await postRegister(input);
+      clearLegacySessionStorage();
+      setUser(next);
+    } catch (err) {
+      setUser(null);
+      const message =
+        err instanceof Error ? err.message : "Registration failed";
+      setError(message);
       throw err;
     } finally {
       setBusy(false);
@@ -163,6 +213,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       startGoogleLogin,
       startLinkedInLogin,
       exchangeLoginCode,
+      loginWithPassword,
+      registerWithPassword,
       signOut,
       clearError: () => setError(null),
       setErrorMessage: (message: string) => setError(message),
@@ -178,6 +230,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       startGoogleLogin,
       startLinkedInLogin,
       exchangeLoginCode,
+      loginWithPassword,
+      registerWithPassword,
       signOut,
     ]
   );

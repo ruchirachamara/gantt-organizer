@@ -1,28 +1,47 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   UnauthorizedException,
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import { createHash, randomBytes } from "crypto";
+import { createHash, randomBytes, randomUUID } from "crypto";
 import type { CookieOptions } from "express";
 import { OAuth2Client } from "google-auth-library";
 import { SignJWT, jwtVerify } from "jose";
 import type { AuthUser } from "./auth.types";
+import { hashPassword, verifyPassword } from "./password";
+import type { LoginDto } from "./dto/login.dto";
+import type { RegisterDto } from "./dto/register.dto";
+import { UsersRepository } from "../users/users.repository";
+import type { UserDocument } from "../users/user.types";
 
-/** Absolute session lifetime — matches cookie maxAge. */
-export const SESSION_TTL = "7d";
-export const SESSION_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+/** Short-lived access JWT — presented on every API call. */
+export const ACCESS_TTL = "15m";
+export const ACCESS_MAX_AGE_MS = 15 * 60 * 1000;
+/** Refresh token lifetime (absolute). */
+export const REFRESH_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
 export const SESSION_COOKIE_NAME = "gantt_session";
+export const REFRESH_COOKIE_NAME = "gantt_refresh";
+
+/** @deprecated Prefer ACCESS_TTL — kept for older call sites. */
+export const SESSION_TTL = ACCESS_TTL;
+/** @deprecated Prefer ACCESS_MAX_AGE_MS. */
+export const SESSION_MAX_AGE_MS = ACCESS_MAX_AGE_MS;
 
 const STATE_TTL_MS = 10 * 60 * 1000;
 const EXCHANGE_TTL_MS = 60 * 1000;
 
 type OAuthPurpose = "google_oauth" | "linkedin_oauth";
 
-type PendingExchange = {
+type TokenPair = {
   accessToken: string;
+  refreshToken: string;
   user: AuthUser;
+};
+
+type PendingExchange = TokenPair & {
   expiresAt: number;
 };
 
@@ -39,7 +58,10 @@ type LinkedInUserInfo = {
 export class AuthService {
   private readonly pendingExchanges = new Map<string, PendingExchange>();
 
-  constructor(private readonly config: ConfigService) {}
+  constructor(
+    private readonly config: ConfigService,
+    private readonly users: UsersRepository
+  ) {}
 
   isGoogleConfigured(): boolean {
     return Boolean(
@@ -139,6 +161,7 @@ export class AuthService {
       familyName: payload.family_name,
       picture: payload.picture,
     };
+    await this.upsertOAuthUser(user, "google");
     return this.finishOAuthLogin(user);
   }
 
@@ -223,19 +246,135 @@ export class AuthService {
       familyName: profile.family_name,
       picture: profile.picture,
     };
+    await this.upsertOAuthUser(user, "linkedin");
     return this.finishOAuthLogin(user);
+  }
+
+  async register(dto: RegisterDto): Promise<TokenPair> {
+    if (dto.password !== dto.confirmPassword) {
+      throw new BadRequestException("Passwords do not match");
+    }
+
+    const email = dto.email.trim();
+    const emailLower = email.toLowerCase();
+    const username = dto.username.trim();
+    const usernameLower = username.toLowerCase();
+    const firstName = dto.firstName.trim();
+    const familyName = dto.lastName.trim();
+
+    if (!firstName || !familyName) {
+      throw new BadRequestException("First name and last name are required");
+    }
+
+    const [byEmail, byUsername] = await Promise.all([
+      this.users.findByEmailLower(emailLower),
+      this.users.findByUsernameLower(usernameLower),
+    ]);
+    if (byEmail) {
+      throw new ConflictException("An account with this email already exists");
+    }
+    if (byUsername) {
+      throw new ConflictException("This username is already taken");
+    }
+
+    const now = new Date().toISOString();
+    const doc: UserDocument = {
+      id: `local:${randomUUID()}`,
+      email,
+      emailLower,
+      username,
+      usernameLower,
+      passwordHash: await hashPassword(dto.password),
+      givenName: firstName,
+      familyName,
+      name: `${firstName} ${familyName}`,
+      providers: ["local"],
+      refreshTokens: [],
+      createdAt: now,
+      updatedAt: now,
+    };
+    await this.users.create(doc);
+    return this.issueTokenPair(this.toAuthUser(doc));
+  }
+
+  async login(dto: LoginDto): Promise<TokenPair> {
+    const identifier = dto.identifier.trim();
+    if (!identifier) {
+      throw new UnauthorizedException("Invalid email/username or password");
+    }
+
+    const lower = identifier.toLowerCase();
+    const user = identifier.includes("@")
+      ? await this.users.findByEmailLower(lower)
+      : (await this.users.findByUsernameLower(lower)) ||
+        (await this.users.findByEmailLower(lower));
+
+    if (!user?.passwordHash) {
+      throw new UnauthorizedException("Invalid email/username or password");
+    }
+
+    const ok = await verifyPassword(dto.password, user.passwordHash);
+    if (!ok) {
+      throw new UnauthorizedException("Invalid email/username or password");
+    }
+
+    return this.issueTokenPair(this.toAuthUser(user));
+  }
+
+  /**
+   * Rotate the refresh token and mint a new access token.
+   * The presented refresh token is invalidated (one-time use).
+   */
+  async refresh(
+    refreshToken: string | undefined
+  ): Promise<TokenPair> {
+    if (!refreshToken) {
+      throw new UnauthorizedException("Missing refresh token");
+    }
+    const hash = this.hashRefreshToken(refreshToken);
+    const found = await this.users.findByRefreshTokenHash(hash);
+    if (!found) {
+      throw new UnauthorizedException("Invalid or expired refresh token");
+    }
+
+    const nextRaw = this.createRefreshTokenValue();
+    const nextRecord = {
+      hash: this.hashRefreshToken(nextRaw),
+      createdAt: new Date().toISOString(),
+      expiresAt: new Date(Date.now() + REFRESH_MAX_AGE_MS).toISOString(),
+    };
+    const rotated = await this.users.rotateRefreshToken(
+      found.user.id,
+      hash,
+      nextRecord
+    );
+    if (!rotated) {
+      throw new UnauthorizedException("Invalid or expired refresh token");
+    }
+
+    const user = this.toAuthUser(found.user);
+    const accessToken = await this.signAccessToken(user);
+    return { accessToken, refreshToken: nextRaw, user };
+  }
+
+  async revokeRefreshToken(refreshToken: string | undefined): Promise<void> {
+    if (!refreshToken) return;
+    const hash = this.hashRefreshToken(refreshToken);
+    const found = await this.users.findByRefreshTokenHash(hash);
+    if (!found) return;
+    await this.users.revokeRefreshToken(found.user.id, hash);
   }
 
   private async finishOAuthLogin(
     user: AuthUser
   ): Promise<{ redirectUrl: string }> {
-    const accessToken = await this.signAppToken(user);
-    const exchangeCode = this.createExchangeCode(accessToken, user);
+    const pair = await this.issueTokenPair(user);
+    const exchangeCode = this.createExchangeCode(pair);
     const redirectUrl = `${this.getFrontendOrigin()}/auth/callback?code=${encodeURIComponent(exchangeCode)}`;
     return { redirectUrl };
   }
 
-  exchangeCode(code: string | undefined): { accessToken: string; user: AuthUser } {
+  exchangeCode(code: string | undefined): TokenPair {
     if (!code) throw new BadRequestException("Missing exchange code");
     const pending = this.pendingExchanges.get(code);
     if (!pending || pending.expiresAt < Date.now()) {
@@ -244,27 +383,58 @@ export class AuthService {
     }
     // Keep briefly so a React Strict Mode double-fetch can still succeed.
     pending.expiresAt = Math.min(pending.expiresAt, Date.now() + 5_000);
-    return { accessToken: pending.accessToken, user: pending.user };
+    return {
+      accessToken: pending.accessToken,
+      refreshToken: pending.refreshToken,
+      user: pending.user,
+    };
   }
 
-  /** httpOnly session cookie — not readable by JS (XSS-resistant). */
-  sessionCookieOptions(): CookieOptions {
+  /** httpOnly access-token cookie — not readable by JS (XSS-resistant). */
+  accessCookieOptions(): CookieOptions {
     const secure = this.getFrontendOrigin().startsWith("https://");
     return {
       httpOnly: true,
       secure,
       sameSite: "lax",
       path: "/",
-      maxAge: SESSION_MAX_AGE_MS,
+      maxAge: ACCESS_MAX_AGE_MS,
     };
   }
 
-  clearSessionCookieOptions(): CookieOptions {
-    const { maxAge: _maxAge, ...opts } = this.sessionCookieOptions();
+  /** httpOnly refresh-token cookie — longer lived; rotated on use. */
+  refreshCookieOptions(): CookieOptions {
+    const secure = this.getFrontendOrigin().startsWith("https://");
+    return {
+      httpOnly: true,
+      secure,
+      sameSite: "lax",
+      path: "/",
+      maxAge: REFRESH_MAX_AGE_MS,
+    };
+  }
+
+  /** @deprecated Use accessCookieOptions(). */
+  sessionCookieOptions(): CookieOptions {
+    return this.accessCookieOptions();
+  }
+
+  clearAccessCookieOptions(): CookieOptions {
+    const { maxAge: _maxAge, ...opts } = this.accessCookieOptions();
     return opts;
   }
 
-  /** Prefer Authorization Bearer, then the httpOnly session cookie. */
+  clearRefreshCookieOptions(): CookieOptions {
+    const { maxAge: _maxAge, ...opts } = this.refreshCookieOptions();
+    return opts;
+  }
+
+  /** @deprecated Use clearAccessCookieOptions(). */
+  clearSessionCookieOptions(): CookieOptions {
+    return this.clearAccessCookieOptions();
+  }
+
+  /** Prefer Authorization Bearer, then the httpOnly access cookie. */
   extractSessionToken(request: {
     headers: { authorization?: string; cookie?: string };
   }): string | null {
@@ -274,6 +444,12 @@ export class AuthService {
       if (bearer) return bearer;
     }
     return this.readCookie(request.headers.cookie, SESSION_COOKIE_NAME);
+  }
+
+  extractRefreshToken(request: {
+    headers: { cookie?: string };
+  }): string | null {
+    return this.readCookie(request.headers.cookie, REFRESH_COOKIE_NAME);
   }
 
   private readCookie(
@@ -301,11 +477,16 @@ export class AuthService {
       const { payload } = await jwtVerify(token, secret, {
         algorithms: ["HS256"],
       });
+      if (payload.typ === "refresh") {
+        throw new UnauthorizedException("Refresh token cannot be used here");
+      }
       const sub = typeof payload.sub === "string" ? payload.sub : null;
       if (!sub) throw new UnauthorizedException("Invalid token subject");
       return {
         id: sub,
         email: typeof payload.email === "string" ? payload.email : undefined,
+        username:
+          typeof payload.username === "string" ? payload.username : undefined,
         name: typeof payload.name === "string" ? payload.name : undefined,
         givenName:
           typeof payload.givenName === "string" ? payload.givenName : undefined,
@@ -322,14 +503,28 @@ export class AuthService {
     }
   }
 
-  private createExchangeCode(accessToken: string, user: AuthUser): string {
+  private async issueTokenPair(user: AuthUser): Promise<TokenPair> {
+    const existing = await this.users.getById(user.id);
+    if (!existing) {
+      throw new UnauthorizedException("User record missing for token issue");
+    }
+    const accessToken = await this.signAccessToken(user);
+    const refreshToken = this.createRefreshTokenValue();
+    await this.users.addRefreshToken(user.id, {
+      hash: this.hashRefreshToken(refreshToken),
+      createdAt: new Date().toISOString(),
+      expiresAt: new Date(Date.now() + REFRESH_MAX_AGE_MS).toISOString(),
+    });
+    return { accessToken, refreshToken, user };
+  }
+
+  private createExchangeCode(pair: TokenPair): string {
     this.pruneExchanges();
     const code = createHash("sha256")
       .update(randomBytes(32))
       .digest("hex");
     this.pendingExchanges.set(code, {
-      accessToken,
-      user,
+      ...pair,
       expiresAt: Date.now() + EXCHANGE_TTL_MS,
     });
     return code;
@@ -369,9 +564,11 @@ export class AuthService {
     }
   }
 
-  private async signAppToken(user: AuthUser): Promise<string> {
+  private async signAccessToken(user: AuthUser): Promise<string> {
     return new SignJWT({
+      typ: "access",
       email: user.email,
+      username: user.username,
       name: user.name,
       givenName: user.givenName,
       familyName: user.familyName,
@@ -380,8 +577,67 @@ export class AuthService {
       .setProtectedHeader({ alg: "HS256" })
       .setSubject(user.id)
       .setIssuedAt()
-      .setExpirationTime(SESSION_TTL)
+      .setExpirationTime(ACCESS_TTL)
       .sign(this.jwtSecret());
+  }
+
+  private createRefreshTokenValue(): string {
+    return randomBytes(48).toString("base64url");
+  }
+
+  private hashRefreshToken(token: string): string {
+    return createHash("sha256").update(token).digest("hex");
+  }
+
+  private toAuthUser(doc: UserDocument): AuthUser {
+    return {
+      id: doc.id,
+      email: doc.email,
+      username: doc.username,
+      name: doc.name,
+      givenName: doc.givenName,
+      familyName: doc.familyName,
+      picture: doc.picture,
+    };
+  }
+
+  private async upsertOAuthUser(
+    user: AuthUser,
+    provider: "google" | "linkedin"
+  ): Promise<void> {
+    const existing = await this.users.getById(user.id);
+    const now = new Date().toISOString();
+    if (existing) {
+      const providers = existing.providers?.includes(provider)
+        ? existing.providers
+        : [...(existing.providers ?? []), provider];
+      await this.users.replace({
+        ...existing,
+        email: user.email ?? existing.email,
+        emailLower: user.email?.toLowerCase() ?? existing.emailLower,
+        givenName: user.givenName ?? existing.givenName,
+        familyName: user.familyName ?? existing.familyName,
+        name: user.name ?? existing.name,
+        picture: user.picture ?? existing.picture,
+        providers,
+        updatedAt: now,
+      });
+      return;
+    }
+
+    await this.users.create({
+      id: user.id,
+      email: user.email,
+      emailLower: user.email?.toLowerCase(),
+      givenName: user.givenName,
+      familyName: user.familyName,
+      name: user.name,
+      picture: user.picture,
+      providers: [provider],
+      refreshTokens: [],
+      createdAt: now,
+      updatedAt: now,
+    });
   }
 
   private jwtSecret(): Uint8Array {
