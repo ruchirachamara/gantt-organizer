@@ -3,6 +3,7 @@
 # - Verify: local Build job, then Sonar "Scan Source Code vulnerability"
 # - Build changed images once to ACR (git SHA tag)
 # - Deploy Staging automatically, then Production after manual approval
+# - Pull requests run Detect + Verify only (no ACR build / deploy)
 #
 # Environments (logical):
 #   Staging    → gantt-web-stg / gantt-api-stg (scale-to-zero; Cosmos DB gantt-stg)
@@ -257,6 +258,8 @@ stages:
     condition: |
       and(
         succeeded(),
+        ne(variables['Build.Reason'], 'PullRequest'),
+        eq(variables['Build.SourceBranch'], 'refs/heads/main'),
         or(
           eq(dependencies.Detect.outputs['Paths.detect.deployWeb'], 'true'),
           eq(dependencies.Detect.outputs['Paths.detect.deployApi'], 'true')
@@ -356,24 +359,28 @@ stages:
     condition: |
       and(
         succeeded(),
+        ne(variables['Build.Reason'], 'PullRequest'),
+        eq(variables['Build.SourceBranch'], 'refs/heads/main'),
         or(
           eq(dependencies.Detect.outputs['Paths.detect.deployWeb'], 'true'),
           eq(dependencies.Detect.outputs['Paths.detect.deployApi'], 'true')
         )
       )
-    variables:
-      deployWeb: $[ dependencies.Detect.outputs['Paths.detect.deployWeb'] ]
-      deployApi: $[ dependencies.Detect.outputs['Paths.detect.deployApi'] ]
     jobs:
       - deployment: StagingDeploy
         displayName: Update Staging Container Apps
         environment: staging
         pool:
           name: Default
+        variables:
+          deployWeb: $[ stageDependencies.Detect.Paths.outputs['detect.deployWeb'] ]
+          deployApi: $[ stageDependencies.Detect.Paths.outputs['detect.deployApi'] ]
         strategy:
           runOnce:
             deploy:
               steps:
+                - download: none
+
                 - checkout: self
                   displayName: Checkout repository
 
@@ -419,24 +426,28 @@ stages:
     condition: |
       and(
         succeeded(),
+        ne(variables['Build.Reason'], 'PullRequest'),
+        eq(variables['Build.SourceBranch'], 'refs/heads/main'),
         or(
           eq(dependencies.Detect.outputs['Paths.detect.deployWeb'], 'true'),
           eq(dependencies.Detect.outputs['Paths.detect.deployApi'], 'true')
         )
       )
-    variables:
-      deployWeb: $[ dependencies.Detect.outputs['Paths.detect.deployWeb'] ]
-      deployApi: $[ dependencies.Detect.outputs['Paths.detect.deployApi'] ]
     jobs:
       - deployment: ProductionDeploy
         displayName: Update Production Container Apps
         environment: production
         pool:
           name: Default
+        variables:
+          deployWeb: $[ stageDependencies.Detect.Paths.outputs['detect.deployWeb'] ]
+          deployApi: $[ stageDependencies.Detect.Paths.outputs['detect.deployApi'] ]
         strategy:
           runOnce:
             deploy:
               steps:
+                - download: none
+
                 - checkout: self
                   displayName: Checkout repository
 
