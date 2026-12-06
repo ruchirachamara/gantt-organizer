@@ -53,8 +53,11 @@ Target: **Container Apps** (web + API) + existing **Cosmos DB**.
   - changes under `apps/web/**` → build/deploy web only
   - changes under `apps/api/**` → build/deploy API only
   - root `package.json` / lockfile / pipeline → both
+  - **Staging** (`gantt-web-stg` / `gantt-api-stg`, Cosmos DB `gantt-stg`) deploys automatically
+  - **Production** (`gantt-web` / `gantt-api`, Cosmos DB `gantt`) waits for ADO Environment approval
+  - Shared platform (ACR, Cosmos account, CAE, Key Vault) keeps Staging low-cost; apps scale to zero
 
-Pipeline variables to set: `azureServiceConnection`, `acrName`, `resourceGroup`, `webContainerApp`, `apiContainerApp`, `apiInternalUrl`.
+Pipeline variables: `azureServiceConnection`, `acrName`, `resourceGroup`, Production/Staging Container App names, `apiInternalUrl` / `apiInternalUrlStaging`.
 
 ### Deploy web (Vercel) — optional alternative
 

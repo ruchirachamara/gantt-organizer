@@ -17,7 +17,11 @@
     "containerAppsEnvName": { "value": "cae-gantt-dev-4ad4" },
     "webAppName": { "value": "gantt-web" },
     "apiAppName": { "value": "gantt-api" },
+    "webAppNameStaging": { "value": "gantt-web-stg" },
+    "apiAppNameStaging": { "value": "gantt-api-stg" },
     "cosmosDatabaseName": { "value": "gantt" },
-    "cosmosContainerName": { "value": "timelines" }
+    "cosmosStagingDatabaseName": { "value": "gantt-stg" },
+    "cosmosContainerName": { "value": "timelines" },
+    "cosmosUsersContainerName": { "value": "users" }
   }
 }

@@ -1,7 +1,14 @@
 # One pipeline, path-aware deploys for the monorepo.
 # - Detect which apps changed (web / api / shared root)
 # - Verify: local Build job, then Sonar "Scan Source Code vulnerability"
-# - Build + push only changed images to ACR / update Container Apps
+# - Build changed images once to ACR (git SHA tag)
+# - Deploy Staging automatically, then Production after manual approval
+#
+# Environments (logical):
+#   Staging    → gantt-web-stg / gantt-api-stg (scale-to-zero; Cosmos DB gantt-stg)
+#   Production → gantt-web / gantt-api (current apps; Cosmos DB gantt)
+# Shared platform (cost-conscious): ACR, Cosmos account, CAE, Key Vault, Foundry.
+# Historical Azure names (*-dev-*) remain Production — no rename/migration.
 #
 # Setup in Azure DevOps:
 #   1. Create ARM service connection named exactly: gantt-azure-sc
@@ -11,8 +18,17 @@
 #   3. OAuth client IDs are read from Key Vault (google-client-id, linkedin-client-id).
 #   4. Store a SonarCloud user token as Key Vault secret sonar-token
 #      (https://sonarcloud.io/account/security — Analyze / Generate Tokens).
-#   5. Commit this file + sonar-project.properties to the ADO repo branch the pipeline uses.
-
+#   5. Create Environments named exactly: staging and production
+#      (Pipelines → Environments). On production, add an Approvals check
+#      so Production deploy waits for a person/group before running.
+#   6. Provision Staging apps + gantt-stg Cosmos DB once via infra Bicep
+#      (infra/main.bicep + main.parameters.json), then add Staging URLs to
+#      Google/LinkedIn OAuth redirect allow-lists:
+#        - https://<gantt-web-stg-fqdn>/api/auth/linkedin/callback
+#        - https://<gantt-api-stg-fqdn>/auth/google/callback
+#   7. Commit this file + sonar-project.properties to the ADO repo branch
+#      the pipeline uses.
+#
 # Uses self-hosted pool "Default" (avoids Microsoft-hosted parallel-job grant).
 # Keep an agent online: ./scripts/setup-self-hosted-agent.sh
 # CI on every push/PR to main (any path). Path-aware deploy still happens in Detect.
@@ -32,10 +48,15 @@ variables:
   azureServiceConnection: "gantt-azure-sc"
   acrName: "crganttdev4ad4"
   resourceGroup: "rg-gantt-dev-4ad4"
+  keyVaultName: "kv-gantt-dev-4ad4"
+  # Production (current apps)
   webContainerApp: "gantt-web"
   apiContainerApp: "gantt-api"
   apiInternalUrl: "http://gantt-api"
-  keyVaultName: "kv-gantt-dev-4ad4"
+  # Staging (scale-to-zero apps on shared CAE)
+  webContainerAppStaging: "gantt-web-stg"
+  apiContainerAppStaging: "gantt-api-stg"
+  apiInternalUrlStaging: "http://gantt-api-stg"
   sonarOrganization: "gantt-app-ado"
   sonarProjectKey: "ruchirachamara_gantt-timelines"
 
@@ -93,7 +114,7 @@ stages:
             displayName: Set deployWeb / deployApi
 
   - stage: Verify
-    displayName: verify
+    displayName: Verify
     dependsOn: Detect
     condition: succeeded()
     jobs:
@@ -228,15 +249,25 @@ stages:
               fi
             displayName: Scanning Source Code vulnerability
 
-  - stage: Web
-    displayName: Build & deploy web
+  - stage: BuildImages
+    displayName: Build images
     dependsOn:
       - Detect
       - Verify
-    condition: and(succeeded(), eq(dependencies.Detect.outputs['Paths.detect.deployWeb'], 'true'))
+    condition: |
+      and(
+        succeeded(),
+        or(
+          eq(dependencies.Detect.outputs['Paths.detect.deployWeb'], 'true'),
+          eq(dependencies.Detect.outputs['Paths.detect.deployApi'], 'true')
+        )
+      )
+    variables:
+      deployWeb: $[ dependencies.Detect.outputs['Paths.detect.deployWeb'] ]
+      deployApi: $[ dependencies.Detect.outputs['Paths.detect.deployApi'] ]
     jobs:
-      - job: Web
-        displayName: Build web
+      - job: Images
+        displayName: ACR build (SHA tag)
         pool:
           name: Default
         steps:
@@ -245,6 +276,7 @@ stages:
 
           - task: AzureKeyVault@2
             displayName: Load OAuth client IDs from Key Vault
+            condition: eq(variables.deployWeb, 'true')
             inputs:
               azureSubscription: gantt-azure-sc
               KeyVaultName: $(keyVaultName)
@@ -265,9 +297,11 @@ stages:
               fi
               echo "Google client id length=${#GOOGLE_ID}, LinkedIn length=${#LINKEDIN_ID}"
             displayName: Validate web Dockerfile / OAuth secrets
+            condition: eq(variables.deployWeb, 'true')
 
           - task: AzureCLI@2
             displayName: ACR build gantt-web
+            condition: eq(variables.deployWeb, 'true')
             inputs:
               azureSubscription: gantt-azure-sc
               scriptType: bash
@@ -277,50 +311,30 @@ stages:
                 ACR="$(acrName)"
                 GOOGLE_ID="$(google-client-id)"
                 LINKEDIN_ID="$(linkedin-client-id)"
+                # Next rewrites bake API_PROXY_TARGET at build time, so Staging and
+                # Production need separate web tags (shared API image is fine).
                 az acr build \
                   --registry "$ACR" \
                   --image "gantt-web:$(imageTag)" \
-                  --image "gantt-web:latest" \
                   --file apps/web/Dockerfile \
                   --build-arg "API_PROXY_TARGET=$(apiInternalUrl)" \
                   --build-arg "NEXT_PUBLIC_GOOGLE_CLIENT_ID=$GOOGLE_ID" \
                   --build-arg "NEXT_PUBLIC_LINKEDIN_CLIENT_ID=$LINKEDIN_ID" \
                   --build-arg "NEXT_PUBLIC_API_URL=/api" \
                   .
-
-          - task: AzureCLI@2
-            displayName: Update Container App gantt-web
-            inputs:
-              azureSubscription: gantt-azure-sc
-              scriptType: bash
-              scriptLocation: inlineScript
-              inlineScript: |
-                set -euo pipefail
-                ACR="$(acrName)"
-                LOGIN_SERVER=$(az acr show -n "$ACR" --query loginServer -o tsv)
-                IMAGE="$LOGIN_SERVER/gantt-web:$(imageTag)"
-                az containerapp update \
-                  --name "$(webContainerApp)" \
-                  --resource-group "$(resourceGroup)" \
-                  --image "$IMAGE"
-
-  - stage: Api
-    displayName: Build & deploy api
-    dependsOn:
-      - Detect
-      - Verify
-    condition: and(succeeded(), eq(dependencies.Detect.outputs['Paths.detect.deployApi'], 'true'))
-    jobs:
-      - job: Api
-        displayName: Build api
-        pool:
-          name: Default
-        steps:
-          - checkout: self
-            displayName: Checkout repository
+                az acr build \
+                  --registry "$ACR" \
+                  --image "gantt-web:$(imageTag)-stg" \
+                  --file apps/web/Dockerfile \
+                  --build-arg "API_PROXY_TARGET=$(apiInternalUrlStaging)" \
+                  --build-arg "NEXT_PUBLIC_GOOGLE_CLIENT_ID=$GOOGLE_ID" \
+                  --build-arg "NEXT_PUBLIC_LINKEDIN_CLIENT_ID=$LINKEDIN_ID" \
+                  --build-arg "NEXT_PUBLIC_API_URL=/api" \
+                  .
 
           - task: AzureCLI@2
             displayName: ACR build gantt-api
+            condition: eq(variables.deployApi, 'true')
             inputs:
               azureSubscription: gantt-azure-sc
               scriptType: bash
@@ -331,22 +345,131 @@ stages:
                 az acr build \
                   --registry "$ACR" \
                   --image "gantt-api:$(imageTag)" \
-                  --image "gantt-api:latest" \
                   --file apps/api/Dockerfile \
                   .
 
-          - task: AzureCLI@2
-            displayName: Update Container App gantt-api
-            inputs:
-              azureSubscription: gantt-azure-sc
-              scriptType: bash
-              scriptLocation: inlineScript
-              inlineScript: |
-                set -euo pipefail
-                ACR="$(acrName)"
-                LOGIN_SERVER=$(az acr show -n "$ACR" --query loginServer -o tsv)
-                IMAGE="$LOGIN_SERVER/gantt-api:$(imageTag)"
-                az containerapp update \
-                  --name "$(apiContainerApp)" \
-                  --resource-group "$(resourceGroup)" \
-                  --image "$IMAGE"
+  - stage: Staging
+    displayName: Deploy Staging
+    dependsOn:
+      - Detect
+      - BuildImages
+    condition: |
+      and(
+        succeeded(),
+        or(
+          eq(dependencies.Detect.outputs['Paths.detect.deployWeb'], 'true'),
+          eq(dependencies.Detect.outputs['Paths.detect.deployApi'], 'true')
+        )
+      )
+    variables:
+      deployWeb: $[ dependencies.Detect.outputs['Paths.detect.deployWeb'] ]
+      deployApi: $[ dependencies.Detect.outputs['Paths.detect.deployApi'] ]
+    jobs:
+      - deployment: StagingDeploy
+        displayName: Update Staging Container Apps
+        environment: staging
+        pool:
+          name: Default
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self
+                  displayName: Checkout repository
+
+                - task: AzureCLI@2
+                  displayName: Update Staging web
+                  condition: eq(variables.deployWeb, 'true')
+                  inputs:
+                    azureSubscription: gantt-azure-sc
+                    scriptType: bash
+                    scriptLocation: inlineScript
+                    inlineScript: |
+                      set -euo pipefail
+                      ACR="$(acrName)"
+                      LOGIN_SERVER=$(az acr show -n "$ACR" --query loginServer -o tsv)
+                      IMAGE="$LOGIN_SERVER/gantt-web:$(imageTag)-stg"
+                      az containerapp update \
+                        --name "$(webContainerAppStaging)" \
+                        --resource-group "$(resourceGroup)" \
+                        --image "$IMAGE"
+
+                - task: AzureCLI@2
+                  displayName: Update Staging api
+                  condition: eq(variables.deployApi, 'true')
+                  inputs:
+                    azureSubscription: gantt-azure-sc
+                    scriptType: bash
+                    scriptLocation: inlineScript
+                    inlineScript: |
+                      set -euo pipefail
+                      ACR="$(acrName)"
+                      LOGIN_SERVER=$(az acr show -n "$ACR" --query loginServer -o tsv)
+                      IMAGE="$LOGIN_SERVER/gantt-api:$(imageTag)"
+                      az containerapp update \
+                        --name "$(apiContainerAppStaging)" \
+                        --resource-group "$(resourceGroup)" \
+                        --image "$IMAGE"
+
+  - stage: Production
+    displayName: Deploy Production
+    dependsOn:
+      - Detect
+      - Staging
+    condition: |
+      and(
+        succeeded(),
+        or(
+          eq(dependencies.Detect.outputs['Paths.detect.deployWeb'], 'true'),
+          eq(dependencies.Detect.outputs['Paths.detect.deployApi'], 'true')
+        )
+      )
+    variables:
+      deployWeb: $[ dependencies.Detect.outputs['Paths.detect.deployWeb'] ]
+      deployApi: $[ dependencies.Detect.outputs['Paths.detect.deployApi'] ]
+    jobs:
+      - deployment: ProductionDeploy
+        displayName: Update Production Container Apps
+        environment: production
+        pool:
+          name: Default
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self
+                  displayName: Checkout repository
+
+                - task: AzureCLI@2
+                  displayName: Update Production web
+                  condition: eq(variables.deployWeb, 'true')
+                  inputs:
+                    azureSubscription: gantt-azure-sc
+                    scriptType: bash
+                    scriptLocation: inlineScript
+                    inlineScript: |
+                      set -euo pipefail
+                      ACR="$(acrName)"
+                      LOGIN_SERVER=$(az acr show -n "$ACR" --query loginServer -o tsv)
+                      IMAGE="$LOGIN_SERVER/gantt-web:$(imageTag)"
+                      az containerapp update \
+                        --name "$(webContainerApp)" \
+                        --resource-group "$(resourceGroup)" \
+                        --image "$IMAGE"
+
+                - task: AzureCLI@2
+                  displayName: Update Production api
+                  condition: eq(variables.deployApi, 'true')
+                  inputs:
+                    azureSubscription: gantt-azure-sc
+                    scriptType: bash
+                    scriptLocation: inlineScript
+                    inlineScript: |
+                      set -euo pipefail
+                      ACR="$(acrName)"
+                      LOGIN_SERVER=$(az acr show -n "$ACR" --query loginServer -o tsv)
+                      IMAGE="$LOGIN_SERVER/gantt-api:$(imageTag)"
+                      az containerapp update \
+                        --name "$(apiContainerApp)" \
+                        --resource-group "$(resourceGroup)" \
+                        --image "$IMAGE"

@@ -3,6 +3,8 @@ param location string
 param tags object
 param databaseName string = 'gantt'
 param containerName string = 'timelines'
+param stagingDatabaseName string = 'gantt-stg'
+param usersContainerName string = 'users'
 
 resource account 'Microsoft.DocumentDB/databaseAccounts@2024-11-15' = {
   name: name
@@ -33,32 +35,28 @@ resource account 'Microsoft.DocumentDB/databaseAccounts@2024-11-15' = {
   }
 }
 
-resource database 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases@2024-11-15' = {
-  parent: account
-  name: databaseName
-  properties: {
-    resource: {
-      id: databaseName
-    }
+module productionDb 'cosmos-sql-database.bicep' = {
+  name: 'cosmos-db-production'
+  params: {
+    accountName: account.name
+    databaseName: databaseName
+    timelinesContainerName: containerName
+    usersContainerName: usersContainerName
   }
 }
 
-resource container 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers@2024-11-15' = {
-  parent: database
-  name: containerName
-  properties: {
-    resource: {
-      id: containerName
-      partitionKey: {
-        paths: [
-          '/userId'
-        ]
-        kind: 'Hash'
-      }
-    }
+module stagingDb 'cosmos-sql-database.bicep' = {
+  name: 'cosmos-db-staging'
+  params: {
+    accountName: account.name
+    databaseName: stagingDatabaseName
+    timelinesContainerName: containerName
+    usersContainerName: usersContainerName
   }
 }
 
 output id string = account.id
 output endpoint string = account.properties.documentEndpoint
 output name string = account.name
+output productionDatabaseName string = productionDb.outputs.databaseName
+output stagingDatabaseNameOut string = stagingDb.outputs.databaseName

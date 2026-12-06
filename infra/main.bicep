@@ -21,6 +21,8 @@ param cosmosName string = 'cosmos-gantt-dev-4ad4'
 param containerAppsEnvName string = 'cae-gantt-dev-4ad4'
 param webAppName string = 'gantt-web'
 param apiAppName string = 'gantt-api'
+param webAppNameStaging string = 'gantt-web-stg'
+param apiAppNameStaging string = 'gantt-api-stg'
 
 param webContainerImage string = 'mcr.microsoft.com/azuredocs/containerapps-helloworld:latest'
 param apiContainerImage string = 'mcr.microsoft.com/azuredocs/containerapps-helloworld:latest'
@@ -51,9 +53,13 @@ param cosmosKey string
 
 param frontendOrigin string = ''
 param apiPublicUrl string = ''
+param frontendOriginStaging string = ''
+param apiPublicUrlStaging string = ''
 
 param cosmosDatabaseName string = 'gantt'
+param cosmosStagingDatabaseName string = 'gantt-stg'
 param cosmosContainerName string = 'timelines'
+param cosmosUsersContainerName string = 'users'
 
 var tags = {
   'app-onboard-skill': 'true'
@@ -84,10 +90,14 @@ module resources 'modules/resources.bicep' = {
     containerAppsEnvName: containerAppsEnvName
     webAppName: webAppName
     apiAppName: apiAppName
+    webAppNameStaging: webAppNameStaging
+    apiAppNameStaging: apiAppNameStaging
     webContainerImage: webContainerImage
     apiContainerImage: apiContainerImage
     cosmosDatabaseName: cosmosDatabaseName
     cosmosContainerName: cosmosContainerName
+    cosmosStagingDatabaseName: cosmosStagingDatabaseName
+    cosmosUsersContainerName: cosmosUsersContainerName
     jwtSecret: jwtSecret
     dataEncryptionKey: dataEncryptionKey
     anthropicApiKey: anthropicApiKey
@@ -98,14 +108,20 @@ module resources 'modules/resources.bicep' = {
     cosmosKey: cosmosKey
     frontendOrigin: frontendOrigin
     apiPublicUrl: apiPublicUrl
+    frontendOriginStaging: frontendOriginStaging
+    apiPublicUrlStaging: apiPublicUrlStaging
   }
 }
 
 output resourceGroupName string = rg.name
 output webFqdn string = resources.outputs.webFqdn
 output apiFqdn string = resources.outputs.apiFqdn
+output webStagingFqdn string = resources.outputs.webStagingFqdn
+output apiStagingFqdn string = resources.outputs.apiStagingFqdn
 output acrLoginServer string = resources.outputs.acrLoginServer
 output cosmosEndpoint string = resources.outputs.cosmosEndpoint
 output keyVaultNameOut string = resources.outputs.keyVaultNameOut
 output webPrincipalId string = resources.outputs.webPrincipalId
 output apiPrincipalId string = resources.outputs.apiPrincipalId
+output webStagingPrincipalId string = resources.outputs.webStagingPrincipalId
+output apiStagingPrincipalId string = resources.outputs.apiStagingPrincipalId

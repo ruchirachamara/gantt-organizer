@@ -9,10 +9,14 @@ param cosmosName string
 param containerAppsEnvName string
 param webAppName string
 param apiAppName string
+param webAppNameStaging string = 'gantt-web-stg'
+param apiAppNameStaging string = 'gantt-api-stg'
 param webContainerImage string
 param apiContainerImage string
 param cosmosDatabaseName string
 param cosmosContainerName string
+param cosmosStagingDatabaseName string = 'gantt-stg'
+param cosmosUsersContainerName string = 'users'
 
 @secure()
 param jwtSecret string
@@ -34,9 +38,14 @@ param cosmosKey string
 
 param frontendOrigin string = ''
 param apiPublicUrl string = ''
+param frontendOriginStaging string = ''
+param apiPublicUrlStaging string = ''
 
 var placeholderImage = 'mcr.microsoft.com/azuredocs/containerapps-helloworld:latest'
 var phase2 = webContainerImage != placeholderImage || apiContainerImage != placeholderImage
+
+var productionTags = union(tags, { environment: 'production' })
+var stagingTags = union(tags, { environment: 'staging' })
 
 module logAnalytics 'log-analytics.bicep' = {
   name: 'log-analytics'
@@ -92,6 +101,8 @@ module cosmos 'cosmos.bicep' = {
     tags: tags
     databaseName: cosmosDatabaseName
     containerName: cosmosContainerName
+    stagingDatabaseName: cosmosStagingDatabaseName
+    usersContainerName: cosmosUsersContainerName
   }
 }
 
@@ -118,12 +129,19 @@ var apiSecretEnvVars = [
   { envName: 'COSMOS_KEY', secretName: 'cosmos-key' }
 ]
 
+var stagingFrontendOrigin = !empty(frontendOriginStaging)
+  ? frontendOriginStaging
+  : 'https://${webAppNameStaging}.${cae.outputs.defaultDomain}'
+var stagingApiPublicUrl = !empty(apiPublicUrlStaging)
+  ? apiPublicUrlStaging
+  : 'https://${apiAppNameStaging}.${cae.outputs.defaultDomain}'
+
 module webApp 'container-app.bicep' = {
   name: 'gantt-web'
   params: {
     name: webAppName
     location: location
-    tags: tags
+    tags: productionTags
     environmentId: cae.outputs.id
     containerImage: webContainerImage
     appPort: 3000
@@ -152,7 +170,7 @@ module apiApp 'container-app.bicep' = {
   params: {
     name: apiAppName
     location: location
-    tags: tags
+    tags: productionTags
     environmentId: cae.outputs.id
     containerImage: apiContainerImage
     appPort: 3001
@@ -174,6 +192,10 @@ module apiApp 'container-app.bicep' = {
       {
         name: 'COSMOS_CONTAINER'
         value: cosmosContainerName
+      }
+      {
+        name: 'COSMOS_USERS_CONTAINER'
+        value: cosmosUsersContainerName
       }
       {
         name: 'ALLOW_GUEST_TIMELINES'
@@ -198,6 +220,112 @@ module apiApp 'container-app.bicep' = {
       {
         name: 'LINKEDIN_REDIRECT_URI'
         value: '${frontendOrigin}/api/auth/linkedin/callback'
+      }
+      {
+        name: 'ANTHROPIC_FOUNDRY_RESOURCE'
+        value: 'aifganttdev4ad4'
+      }
+      {
+        name: 'AI_MODEL'
+        value: 'gpt-4o'
+      }
+      {
+        name: 'AI_FALLBACK_MODELS'
+        value: ''
+      }
+    ]
+  }
+}
+
+// Staging apps share CAE / ACR / Key Vault / Cosmos account; isolated DB; scale to zero.
+module webAppStaging 'container-app.bicep' = {
+  name: 'gantt-web-stg'
+  params: {
+    name: webAppNameStaging
+    location: location
+    tags: stagingTags
+    environmentId: cae.outputs.id
+    containerImage: webContainerImage
+    appPort: 3000
+    acrLoginServer: acr.outputs.loginServer
+    applicationInsightsConnectionString: appInsights.outputs.connectionString
+    minReplicas: 0
+    maxReplicas: 1
+    externalIngress: true
+    envVars: [
+      {
+        name: 'API_PROXY_TARGET'
+        value: 'http://${apiAppNameStaging}'
+      }
+      {
+        name: 'NEXT_PUBLIC_API_URL'
+        value: '/api'
+      }
+      {
+        name: 'HOSTNAME'
+        value: '0.0.0.0'
+      }
+    ]
+  }
+}
+
+module apiAppStaging 'container-app.bicep' = {
+  name: 'gantt-api-stg'
+  params: {
+    name: apiAppNameStaging
+    location: location
+    tags: stagingTags
+    environmentId: cae.outputs.id
+    containerImage: apiContainerImage
+    appPort: 3001
+    acrLoginServer: acr.outputs.loginServer
+    keyVaultName: keyVault.outputs.name
+    applicationInsightsConnectionString: appInsights.outputs.connectionString
+    useKeyVaultSecrets: phase2
+    secretEnvVars: apiSecretEnvVars
+    minReplicas: 0
+    maxReplicas: 1
+    externalIngress: true
+    envVars: [
+      {
+        name: 'COSMOS_ENDPOINT'
+        value: cosmos.outputs.endpoint
+      }
+      {
+        name: 'COSMOS_DATABASE'
+        value: cosmosStagingDatabaseName
+      }
+      {
+        name: 'COSMOS_CONTAINER'
+        value: cosmosContainerName
+      }
+      {
+        name: 'COSMOS_USERS_CONTAINER'
+        value: cosmosUsersContainerName
+      }
+      {
+        name: 'ALLOW_GUEST_TIMELINES'
+        value: 'false'
+      }
+      {
+        name: 'NODE_ENV'
+        value: 'production'
+      }
+      {
+        name: 'FRONTEND_ORIGIN'
+        value: stagingFrontendOrigin
+      }
+      {
+        name: 'API_PUBLIC_URL'
+        value: stagingApiPublicUrl
+      }
+      {
+        name: 'GOOGLE_REDIRECT_URI'
+        value: '${stagingApiPublicUrl}/auth/google/callback'
+      }
+      {
+        name: 'LINKEDIN_REDIRECT_URI'
+        value: '${stagingFrontendOrigin}/api/auth/linkedin/callback'
       }
       {
         name: 'ANTHROPIC_FOUNDRY_RESOURCE'
@@ -251,12 +379,42 @@ resource apiAcrPull 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
   }
 }
 
+resource webStgAcrPull 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(acrExisting.id, webAppNameStaging, acrPullRole)
+  scope: acrExisting
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', acrPullRole)
+    principalId: webAppStaging.outputs.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+resource apiStgAcrPull 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(acrExisting.id, apiAppNameStaging, acrPullRole)
+  scope: acrExisting
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', acrPullRole)
+    principalId: apiAppStaging.outputs.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
 resource apiKvUser 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
   name: guid(kvExisting.id, apiAppName, kvSecretsUserRole)
   scope: kvExisting
   properties: {
     roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', kvSecretsUserRole)
     principalId: apiApp.outputs.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+resource apiStgKvUser 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(kvExisting.id, apiAppNameStaging, kvSecretsUserRole)
+  scope: kvExisting
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', kvSecretsUserRole)
+    principalId: apiAppStaging.outputs.principalId
     principalType: 'ServicePrincipal'
   }
 }
@@ -271,10 +429,24 @@ resource apiCosmosRole 'Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignments
   }
 }
 
+resource apiStgCosmosRole 'Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignments@2024-11-15' = {
+  name: guid(cosmosExisting.id, apiAppNameStaging, cosmosDataContributor)
+  parent: cosmosExisting
+  properties: {
+    roleDefinitionId: '${cosmosExisting.id}/sqlRoleDefinitions/${cosmosDataContributor}'
+    principalId: apiAppStaging.outputs.principalId
+    scope: cosmosExisting.id
+  }
+}
+
 output webFqdn string = webApp.outputs.fqdn
 output apiFqdn string = apiApp.outputs.fqdn
+output webStagingFqdn string = webAppStaging.outputs.fqdn
+output apiStagingFqdn string = apiAppStaging.outputs.fqdn
 output acrLoginServer string = acr.outputs.loginServer
 output cosmosEndpoint string = cosmos.outputs.endpoint
 output keyVaultNameOut string = keyVault.outputs.name
 output webPrincipalId string = webApp.outputs.principalId
 output apiPrincipalId string = apiApp.outputs.principalId
+output webStagingPrincipalId string = webAppStaging.outputs.principalId
+output apiStagingPrincipalId string = apiAppStaging.outputs.principalId
