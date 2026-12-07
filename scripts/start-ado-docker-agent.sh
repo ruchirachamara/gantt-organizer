@@ -11,6 +11,7 @@ cd "$ROOT/scripts/ado-docker-agent"
 docker build -t gantt-ado-agent:local .
 docker rm -f gantt-ado-agent >/dev/null 2>&1 || true
 docker run -d --name gantt-ado-agent \
+  --restart unless-stopped \
   -e AZP_URL="${ADO_ORG_URL:-https://dev.azure.com/ruchirafutureinminds}" \
   -e AZP_TOKEN="$AZURE_DEVOPS_EXT_PAT" \
   -e AZP_POOL="${ADO_AGENT_POOL:-Default}" \
