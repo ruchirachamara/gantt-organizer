@@ -14,23 +14,42 @@ import {
   REFRESH_COOKIE_NAME,
   SESSION_COOKIE_NAME,
 } from "./auth.service";
+import { CaptchaService } from "./captcha.service";
 import { CurrentUser } from "./auth.decorators";
 import type { AuthUser } from "./auth.types";
 import { ExchangeCodeDto } from "./dto/exchange-code.dto";
 import { LoginDto } from "./dto/login.dto";
 import { RegisterDto } from "./dto/register.dto";
+import { SolveCaptchaDto } from "./dto/solve-captcha.dto";
 import { JwtAuthGuard } from "./jwt-auth.guard";
 
 @Controller("auth")
 export class AuthController {
-  constructor(private readonly auth: AuthService) {}
+  constructor(
+    private readonly auth: AuthService,
+    private readonly captcha: CaptchaService
+  ) {}
+
+  /** Issue a short-lived robot-check challenge for login/register. */
+  @Get("captcha/challenge")
+  createCaptchaChallenge() {
+    return this.captcha.createChallenge();
+  }
+
+  /** Solve the challenge and receive a one-time captcha proof token. */
+  @Post("captcha/solve")
+  solveCaptcha(@Body() body: SolveCaptchaDto) {
+    return this.captcha.solveChallenge(body.challengeToken, body.answer);
+  }
 
   /** Email/password registration — issues access + refresh cookies. */
   @Post("register")
   async register(
     @Body() body: RegisterDto,
+    @Req() req: Request,
     @Res({ passthrough: true }) res: Response
   ) {
+    await this.captcha.verify(body.captchaToken, req.ip);
     const pair = await this.auth.register(body);
     this.setAuthCookies(res, pair.accessToken, pair.refreshToken);
     return { user: pair.user };
@@ -40,8 +59,10 @@ export class AuthController {
   @Post("login")
   async login(
     @Body() body: LoginDto,
+    @Req() req: Request,
     @Res({ passthrough: true }) res: Response
   ) {
+    await this.captcha.verify(body.captchaToken, req.ip);
     const pair = await this.auth.login(body);
     this.setAuthCookies(res, pair.accessToken, pair.refreshToken);
     return { user: pair.user };

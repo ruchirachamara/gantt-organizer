@@ -18,7 +18,7 @@ app proxies `/api/ai` → Nest; no Anthropic keys live in the frontend.
 npm install
 cp apps/web/.env.local.example apps/web/.env.local
 cp apps/api/.env.example apps/api/.env
-# fill Google and/or LinkedIn + Cosmos + JWT_SECRET + ANTHROPIC_API_KEY — see docs/google-oauth.md
+# fill Google/LinkedIn + Cosmos + JWT_SECRET + ANTHROPIC_API_KEY — see docs/google-oauth.md
 npm run dev
 ```
 

@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useAuth } from "@/lib/auth/AuthProvider";
 import { useToast } from "@/components/Toast";
+import { apiBase } from "@/lib/auth/session";
 
 type AuthMode = "signin" | "signup";
 
@@ -29,6 +30,10 @@ export const LoginScreen = () => {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
+  const [signinCaptchaToken, setSigninCaptchaToken] = useState("");
+  const [signupCaptchaToken, setSignupCaptchaToken] = useState("");
+  const [signinCaptchaKey, setSigninCaptchaKey] = useState(0);
+  const [signupCaptchaKey, setSignupCaptchaKey] = useState(0);
 
   useEffect(() => {
     if (!error) return;
@@ -41,6 +46,10 @@ export const LoginScreen = () => {
     clearError();
     setPassword("");
     setConfirmPassword("");
+    setSigninCaptchaToken("");
+    setSignupCaptchaToken("");
+    setSigninCaptchaKey((k) => k + 1);
+    setSignupCaptchaKey((k) => k + 1);
   };
 
   const onSignIn = async (event: FormEvent) => {
@@ -55,14 +64,22 @@ export const LoginScreen = () => {
       toast.error("Please enter your password.");
       return;
     }
+    if (!signinCaptchaToken) {
+      toast.error("Please complete the robot check.");
+      return;
+    }
 
     try {
       await loginWithPassword({
         identifier: identifier.trim(),
         password,
+        captchaToken: signinCaptchaToken,
       });
+      setSigninCaptchaToken("");
+      setSigninCaptchaKey((k) => k + 1);
     } catch {
-      /* error toasted via AuthProvider → useEffect */
+      setSigninCaptchaToken("");
+      setSigninCaptchaKey((k) => k + 1);
     }
   };
 
@@ -116,6 +133,10 @@ export const LoginScreen = () => {
       toast.error("Passwords do not match.");
       return;
     }
+    if (!signupCaptchaToken) {
+      toast.error("Please complete the robot check.");
+      return;
+    }
 
     try {
       await registerWithPassword({
@@ -125,10 +146,14 @@ export const LoginScreen = () => {
         confirmPassword,
         firstName: firstName.trim(),
         lastName: lastName.trim(),
+        captchaToken: signupCaptchaToken,
       });
       toast.success("Account created — you’re signed in.");
+      setSignupCaptchaToken("");
+      setSignupCaptchaKey((k) => k + 1);
     } catch {
-      /* error toasted via AuthProvider → useEffect */
+      setSignupCaptchaToken("");
+      setSignupCaptchaKey((k) => k + 1);
     }
   };
 
@@ -219,10 +244,15 @@ export const LoginScreen = () => {
                 disabled={busy}
               />
             </label>
+            <RobotCheck
+              key={signinCaptchaKey}
+              disabled={busy}
+              onTokenChange={setSigninCaptchaToken}
+            />
             <button
               type="submit"
               className="btn btn-primary mt-1 w-full py-3 text-[14px] disabled:cursor-not-allowed disabled:opacity-70"
-              disabled={busy}
+              disabled={busy || !signinCaptchaToken}
             >
               {busy ? "Signing in…" : "Sign in"}
             </button>
@@ -313,10 +343,15 @@ export const LoginScreen = () => {
                 disabled={busy}
               />
             </label>
+            <RobotCheck
+              key={signupCaptchaKey}
+              disabled={busy}
+              onTokenChange={setSignupCaptchaToken}
+            />
             <button
               type="submit"
               className="btn btn-primary mt-1 w-full py-3 text-[14px] disabled:cursor-not-allowed disabled:opacity-70"
-              disabled={busy}
+              disabled={busy || !signupCaptchaToken}
             >
               {busy ? "Creating account…" : "Create account"}
             </button>
@@ -395,6 +430,137 @@ export const LoginScreen = () => {
           )}
         </p>
       </main>
+    </div>
+  );
+};
+
+const RobotCheck = ({
+  disabled,
+  onTokenChange,
+}: {
+  disabled: boolean;
+  onTokenChange: (token: string) => void;
+}) => {
+  const [prompt, setPrompt] = useState("Loading robot check…");
+  const [challengeToken, setChallengeToken] = useState("");
+  const [answer, setAnswer] = useState("");
+  const [verified, setVerified] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadChallenge = useCallback(async () => {
+    setBusy(true);
+    setError(null);
+    setVerified(false);
+    setAnswer("");
+    onTokenChange("");
+    try {
+      const res = await fetch(`${apiBase()}/auth/captcha/challenge`, {
+        credentials: "include",
+      });
+      const body = (await res.json().catch(() => null)) as {
+        challengeToken?: string;
+        prompt?: string;
+        message?: string | string[];
+      } | null;
+      if (!res.ok || !body?.challengeToken || !body.prompt) {
+        const msg = Array.isArray(body?.message)
+          ? body.message.join(", ")
+          : body?.message;
+        throw new Error(msg || "Could not load robot check");
+      }
+      setChallengeToken(body.challengeToken);
+      setPrompt(body.prompt);
+    } catch (err) {
+      setPrompt("Robot check unavailable");
+      setError(err instanceof Error ? err.message : "Robot check failed to load");
+    } finally {
+      setBusy(false);
+    }
+  }, [onTokenChange]);
+
+  useEffect(() => {
+    void loadChallenge();
+  }, [loadChallenge]);
+
+  const onVerify = async () => {
+    if (!challengeToken) {
+      setError("Robot check is not ready yet.");
+      return;
+    }
+    if (!answer.trim()) {
+      setError("Please answer the question.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch(`${apiBase()}/auth/captcha/solve`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          challengeToken,
+          answer: answer.trim(),
+        }),
+      });
+      const body = (await res.json().catch(() => null)) as {
+        captchaToken?: string;
+        message?: string | string[];
+      } | null;
+      if (!res.ok || !body?.captchaToken) {
+        const msg = Array.isArray(body?.message)
+          ? body.message.join(", ")
+          : body?.message;
+        throw new Error(msg || "Robot check failed");
+      }
+      setVerified(true);
+      onTokenChange(body.captchaToken);
+    } catch (err) {
+      setVerified(false);
+      onTokenChange("");
+      setError(err instanceof Error ? err.message : "Robot check failed");
+      void loadChallenge();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="rounded-lg border border-line bg-[#f4f6f9] px-3 py-3">
+      <p className="m-0 text-[11px] font-semibold uppercase tracking-[.04em] text-muted">
+        Robot check
+      </p>
+      <p className="mt-1 mb-0 text-[13px] text-ink">{prompt}</p>
+      <div className="mt-2 flex gap-2">
+        <input
+          className="field-input flex-1"
+          type="text"
+          inputMode="numeric"
+          autoComplete="off"
+          placeholder="Your answer"
+          value={answer}
+          onChange={(e) => setAnswer(e.target.value)}
+          disabled={disabled || busy || verified || !challengeToken}
+          aria-label="Robot check answer"
+        />
+        <button
+          type="button"
+          className="btn btn-ghost shrink-0 border border-line px-3 text-[13px] disabled:cursor-not-allowed disabled:opacity-70"
+          onClick={() => void onVerify()}
+          disabled={disabled || busy || verified || !challengeToken}
+        >
+          {verified ? "Verified" : busy ? "Checking…" : "Verify"}
+        </button>
+      </div>
+      {verified && (
+        <p className="mt-2 mb-0 text-[12px] text-[#0f7b4a]">
+          You’re verified — continue below.
+        </p>
+      )}
+      {error && !verified && (
+        <p className="mt-2 mb-0 text-[12px] text-[#b42318]">{error}</p>
+      )}
     </div>
   );
 };

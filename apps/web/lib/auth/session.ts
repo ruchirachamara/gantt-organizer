@@ -53,6 +53,8 @@ const AUTH_NO_REFRESH = new Set([
   "/auth/refresh",
   "/auth/logout",
   "/auth/exchange",
+  "/auth/captcha/challenge",
+  "/auth/captcha/solve",
 ]);
 
 let refreshInFlight: Promise<boolean> | null = null;
@@ -133,11 +135,13 @@ export type RegisterInput = {
   confirmPassword: string;
   firstName: string;
   lastName: string;
+  captchaToken: string;
 };
 
 export type LoginInput = {
   identifier: string;
   password: string;
+  captchaToken: string;
 };
 
 const readAuthError = async (res: Response): Promise<string> => {

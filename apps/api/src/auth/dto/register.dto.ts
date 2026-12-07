@@ -39,4 +39,9 @@ export class RegisterDto {
   @MinLength(1)
   @MaxLength(80)
   lastName!: string;
+
+  @IsString()
+  @MinLength(10)
+  @MaxLength(4096)
+  captchaToken!: string;
 }
