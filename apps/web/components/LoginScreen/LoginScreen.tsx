@@ -528,10 +528,7 @@ const RobotCheck = ({
 
   return (
     <div className="rounded-lg border border-line bg-[#f4f6f9] px-3 py-3">
-      <p className="m-0 text-[11px] font-semibold uppercase tracking-[.04em] text-muted">
-        Robot check
-      </p>
-      <p className="mt-1 mb-0 text-[13px] text-ink">{prompt}</p>
+      <p className="m-0 text-[13px] text-ink">{prompt}</p>
       <div className="mt-2 flex gap-2">
         <input
           className="field-input flex-1"

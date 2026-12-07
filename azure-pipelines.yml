@@ -266,8 +266,9 @@ stages:
         )
       )
     variables:
-      deployWeb: $[ dependencies.Detect.outputs['Paths.detect.deployWeb'] ]
-      deployApi: $[ dependencies.Detect.outputs['Paths.detect.deployApi'] ]
+      # Must use stageDependencies (not dependencies) so job/step conditions see Detect outputs.
+      deployWeb: $[ stageDependencies.Detect.Paths.outputs['detect.deployWeb'] ]
+      deployApi: $[ stageDependencies.Detect.Paths.outputs['detect.deployApi'] ]
     jobs:
       - job: Images
         displayName: ACR build (SHA tag)
