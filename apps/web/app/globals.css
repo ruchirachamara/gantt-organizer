@@ -1,28 +1,28 @@
 @import "tailwindcss";
 
-/* Civic Pacific — same navy/glass language as Feature Flags, tuned for the Gantt workspace. */
+/* Fern and kōwhai is the default; Civic Pacific, Pounamu, and Silver fern stay selectable. */
 @theme {
-  --color-canvas: #091d31;
-  --color-panel: rgb(14 42 68 / 0.88);
-  --color-ink: #f4f7fa;
-  --color-muted: rgb(214 226 236 / 0.74);
-  --color-line: rgb(255 255 255 / 0.14);
-  --color-line-strong: rgb(255 255 255 / 0.22);
-  --color-today: #fca5a5;
-  --color-accent: #7eb6e8;
-  --color-accent-soft: rgb(2 64 137 / 0.35);
-  --color-danger-soft: rgb(127 29 29 / 0.45);
-  --color-axis: rgb(8 28 44 / 0.72);
-  --color-axis-strong: rgb(255 255 255 / 0.16);
-  --color-ok: #8fce6a;
-  --color-warn: #fbbf24;
-  --color-danger: #fca5a5;
+  --color-canvas: #f6f3ea;
+  --color-panel: rgb(255 252 246 / 0.92);
+  --color-ink: #1c2a1e;
+  --color-muted: rgb(28 42 30 / 0.68);
+  --color-line: rgb(28 42 30 / 0.14);
+  --color-line-strong: rgb(28 42 30 / 0.22);
+  --color-today: #b42318;
+  --color-accent: #2f6b3a;
+  --color-accent-soft: rgb(47 107 58 / 0.14);
+  --color-danger-soft: rgb(180 35 24 / 0.12);
+  --color-axis: rgb(243 239 227 / 0.92);
+  --color-axis-strong: rgb(28 42 30 / 0.16);
+  --color-ok: #1f7a3a;
+  --color-warn: #a16207;
+  --color-danger: #b42318;
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   --font-mono: ui-monospace, "SF Mono", SFMono-Regular, "Roboto Mono", Menlo, Consolas, monospace;
 }
 
 :root {
-  color-scheme: dark;
+  color-scheme: light;
   --dayW: 40px;
   --labelW: 300px;
   --rowH: 38px;
@@ -31,38 +31,38 @@
   --page-pad: 22px;
   --chart-max-h: 74vh;
 
-  --page-glow-a: rgb(2 64 137 / 0.34);
-  --page-glow-b: rgb(71 130 15 / 0.18);
-  --page-grad-1: #071624;
-  --page-grad-2: #0b2740;
-  --page-grad-3: #091d31;
-  --input-bg: rgb(255 255 255 / 0.1);
-  --input-bg-focus: rgb(255 255 255 / 0.14);
-  --menu-bg: rgb(9 29 49 / 0.96);
-  --overlay: rgb(4 16 28 / 0.58);
-  --auth-card-bg: rgb(255 255 255 / 0.1);
-  --auth-card-border: rgb(255 255 255 / 0.22);
-  --auth-card-inset: rgb(255 255 255 / 0.18);
-  --auth-title: #f8fbff;
-  --auth-muted: rgb(226 236 244 / 0.78);
-  --auth-avatar-bg: rgb(8 28 44 / 0.55);
-  --auth-avatar-ink: #dbeafe;
-  --auth-field-bg: rgb(255 255 255 / 0.14);
-  --auth-field-border: rgb(255 255 255 / 0.12);
-  --auth-submit-bg: #f8fafc;
-  --auth-submit-ink: #091d31;
-  --auth-submit-hover: #ffffff;
-  --glow-a: rgb(2 64 137 / 0.32);
-  --glow-b: rgb(71 130 15 / 0.2);
-  --shadow-panel: 0 20px 50px rgb(4 16 28 / 0.4);
+  --page-glow-a: rgb(47 107 58 / 0.16);
+  --page-glow-b: rgb(212 160 23 / 0.16);
+  --page-grad-1: #f3efe3;
+  --page-grad-2: #f6f3ea;
+  --page-grad-3: #e7f0df;
+  --input-bg: #ffffff;
+  --input-bg-focus: #ffffff;
+  --menu-bg: rgb(255 252 246 / 0.98);
+  --overlay: rgb(28 42 30 / 0.38);
+  --auth-card-bg: rgb(255 252 246 / 0.9);
+  --auth-card-border: rgb(28 42 30 / 0.12);
+  --auth-card-inset: rgb(255 255 255 / 0.7);
+  --auth-title: #1c2a1e;
+  --auth-muted: rgb(28 42 30 / 0.68);
+  --auth-avatar-bg: rgb(47 107 58 / 0.12);
+  --auth-avatar-ink: #2f6b3a;
+  --auth-field-bg: #ffffff;
+  --auth-field-border: rgb(28 42 30 / 0.14);
+  --auth-submit-bg: #2f6b3a;
+  --auth-submit-ink: #ffffff;
+  --auth-submit-hover: #275c32;
+  --glow-a: rgb(47 107 58 / 0.22);
+  --glow-b: rgb(212 160 23 / 0.2);
+  --shadow-panel: 0 18px 40px rgb(28 42 30 / 0.12);
 
-  --fill-muted: rgb(255 255 255 / 0.05);
-  --fill-hover: rgb(255 255 255 / 0.08);
-  --fill-strong: rgb(255 255 255 / 0.12);
-  --grid-line: rgb(255 255 255 / 0.12);
-  --grid-line-strong: rgb(255 255 255 / 0.3);
-  --today-ink: #091d31;
-  --hover-border: rgb(255 255 255 / 0.32);
+  --fill-muted: rgb(28 42 30 / 0.05);
+  --fill-hover: rgb(28 42 30 / 0.08);
+  --fill-strong: rgb(28 42 30 / 0.1);
+  --grid-line: rgb(28 42 30 / 0.12);
+  --grid-line-strong: rgb(28 42 30 / 0.22);
+  --today-ink: #ffffff;
+  --hover-border: rgb(28 42 30 / 0.28);
 
   --atmosphere-wash:
     radial-gradient(1200px 700px at 20% 10%, var(--page-glow-a), transparent 55%),
@@ -132,6 +132,8 @@ html[data-theme="pounamu"] {
   --color-accent: #23cba5;
   --color-accent-soft: rgb(35 203 165 / 0.18);
   --color-axis: rgb(10 28 24 / 0.72);
+  --color-danger-soft: rgb(127 29 29 / 0.45);
+  --color-axis-strong: rgb(255 255 255 / 0.16);
   --color-ok: #5eead4;
   --color-warn: #fbbf24;
   --color-danger: #fca5a5;
@@ -159,7 +161,13 @@ html[data-theme="pounamu"] {
   --glow-a: rgb(35 203 165 / 0.26);
   --glow-b: rgb(7 135 102 / 0.22);
   --shadow-panel: 0 20px 50px rgb(4 20 16 / 0.4);
+  --fill-muted: rgb(255 255 255 / 0.05);
+  --fill-hover: rgb(255 255 255 / 0.08);
+  --fill-strong: rgb(255 255 255 / 0.12);
+  --grid-line: rgb(255 255 255 / 0.12);
+  --grid-line-strong: rgb(255 255 255 / 0.3);
   --today-ink: #06261d;
+  --hover-border: rgb(255 255 255 / 0.32);
 }
 
 html[data-theme="silver-fern"] {
@@ -174,6 +182,8 @@ html[data-theme="silver-fern"] {
   --color-accent: #d0d5da;
   --color-accent-soft: rgb(208 213 218 / 0.16);
   --color-axis: rgb(18 18 18 / 0.78);
+  --color-danger-soft: rgb(127 29 29 / 0.45);
+  --color-axis-strong: rgb(255 255 255 / 0.18);
   --color-ok: #c5d0c8;
   --color-warn: #fbbf24;
   --color-danger: #fca5a5;
@@ -201,7 +211,13 @@ html[data-theme="silver-fern"] {
   --glow-a: rgb(208 213 218 / 0.14);
   --glow-b: rgb(255 255 255 / 0.08);
   --shadow-panel: 0 20px 50px rgb(0 0 0 / 0.45);
+  --fill-muted: rgb(255 255 255 / 0.05);
+  --fill-hover: rgb(255 255 255 / 0.08);
+  --fill-strong: rgb(255 255 255 / 0.12);
+  --grid-line: rgb(255 255 255 / 0.12);
+  --grid-line-strong: rgb(255 255 255 / 0.28);
   --today-ink: #111111;
+  --hover-border: rgb(255 255 255 / 0.32);
 }
 
 html[data-theme="fern-kowhai"] {
@@ -217,6 +233,7 @@ html[data-theme="fern-kowhai"] {
   --color-accent-soft: rgb(47 107 58 / 0.14);
   --color-danger-soft: rgb(180 35 24 / 0.12);
   --color-axis: rgb(243 239 227 / 0.92);
+  --color-axis-strong: rgb(28 42 30 / 0.16);
   --color-ok: #1f7a3a;
   --color-warn: #a16207;
   --color-danger: #b42318;
@@ -336,7 +353,7 @@ body {
 .glass-panel {
   background: var(--color-panel);
   border: 1px solid var(--color-line);
-  box-shadow: var(--shadow-panel), inset 0 1px 0 rgb(255 255 255 / 0.08);
+  box-shadow: var(--shadow-panel), inset 0 1px 0 var(--auth-card-inset);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
 }
@@ -442,6 +459,9 @@ body {
 .auth-page {
   position: relative;
   overflow: hidden;
+  background-color: var(--color-canvas);
+  background-image: var(--atmosphere-wash);
+  background-attachment: fixed;
 }
 
 .auth-glow {
@@ -660,7 +680,7 @@ body {
 
 .auth-eye:hover {
   color: var(--color-ink);
-  background: rgb(255 255 255 / 0.08);
+  background: var(--fill-hover);
 }
 
 .auth-eye:active {
@@ -758,13 +778,13 @@ body {
 
 .auth-sso-linkedin {
   border: 1px solid var(--color-line-strong);
-  background: rgb(255 255 255 / 0.06);
+  background: var(--fill-muted);
   color: var(--color-ink);
 }
 
 .auth-sso-linkedin:hover:not(:disabled) {
-  background: rgb(255 255 255 / 0.12);
-  border-color: rgb(255 255 255 / 0.32);
+  background: var(--fill-hover);
+  border-color: var(--hover-border);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -813,8 +833,8 @@ body {
   .btn-primary:hover { background: var(--auth-submit-hover); border-color: transparent; }
   .btn-ghost { @apply bg-transparent border-transparent text-muted; padding: 6px 8px; }
   .btn-ghost:hover { @apply text-ink; background: var(--fill-hover); }
-  .btn-danger { color: var(--color-danger); border-color: rgb(252 165 165 / 0.35); }
-  .btn-danger:hover { background: rgb(127 29 29 / 0.35); border-color: rgb(252 165 165 / 0.55); }
+  .btn-danger { color: var(--color-danger); border-color: color-mix(in srgb, var(--color-danger) 35%, transparent); }
+  .btn-danger:hover { background: var(--color-danger-soft); border-color: color-mix(in srgb, var(--color-danger) 55%, transparent); }
 
   .field-input {
     @apply w-full rounded-lg text-ink;
@@ -939,7 +959,7 @@ body {
   .drawer-shell {
     @apply flex h-full w-full max-w-[440px] flex-col overflow-hidden border-l border-line;
     background: var(--menu-bg);
-    box-shadow: -18px 0 48px -24px rgb(4 16 28 / 0.7);
+    box-shadow: -18px 0 48px -24px var(--overlay);
     backdrop-filter: blur(18px);
     -webkit-backdrop-filter: blur(18px);
     animation: drawer-in 280ms cubic-bezier(0.22, 1, 0.36, 1);

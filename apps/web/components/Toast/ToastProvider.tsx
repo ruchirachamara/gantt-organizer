@@ -175,7 +175,7 @@ const ToneIcon = ({ tone }: { tone: ToastTone }) => {
           <circle cx="8" cy="8" r="7" fill={color} />
           <path
             d="M8 4.2v5.2M8 11.3h.01"
-            stroke="#091d31"
+            stroke="var(--auth-submit-ink)"
             strokeWidth="1.6"
             strokeLinecap="round"
           />
@@ -186,7 +186,7 @@ const ToneIcon = ({ tone }: { tone: ToastTone }) => {
           <path
             d="M4.8 8.1l2.1 2.1 4.3-4.4"
             fill="none"
-            stroke="#091d31"
+            stroke="var(--auth-submit-ink)"
             strokeWidth="1.6"
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -197,7 +197,7 @@ const ToneIcon = ({ tone }: { tone: ToastTone }) => {
           <circle cx="8" cy="8" r="7" fill={color} />
           <path
             d="M8 4.5v.01M8 7v4.3"
-            stroke="#091d31"
+            stroke="var(--auth-submit-ink)"
             strokeWidth="1.6"
             strokeLinecap="round"
           />

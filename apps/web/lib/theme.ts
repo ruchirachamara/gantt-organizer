@@ -1,13 +1,13 @@
 export const THEME_IDS = [
+  "fern-kowhai",
   "civic-pacific",
   "pounamu",
   "silver-fern",
-  "fern-kowhai",
 ] as const;
 
 export type ThemeId = (typeof THEME_IDS)[number];
 
-export const DEFAULT_THEME: ThemeId = "civic-pacific";
+export const DEFAULT_THEME: ThemeId = "fern-kowhai";
 export const THEME_STORAGE_KEY = "gantt-theme";
 /** Set while a signed-in session should keep the chosen workspace theme. */
 export const THEME_SESSION_KEY = "gantt-theme-session";
@@ -19,6 +19,11 @@ export interface ThemeOption {
 }
 
 export const THEMES: ThemeOption[] = [
+  {
+    id: "fern-kowhai",
+    name: "Fern and kōwhai",
+    swatches: ["#f6f3ea", "#2f6b3a", "#d4a017"],
+  },
   {
     id: "civic-pacific",
     name: "Civic Pacific",
@@ -33,11 +38,6 @@ export const THEMES: ThemeOption[] = [
     id: "silver-fern",
     name: "Silver fern",
     swatches: ["#111111", "#4a4a4a", "#d0d5da"],
-  },
-  {
-    id: "fern-kowhai",
-    name: "Fern and kōwhai",
-    swatches: ["#f6f3ea", "#2f6b3a", "#d4a017"],
   },
 ];
 

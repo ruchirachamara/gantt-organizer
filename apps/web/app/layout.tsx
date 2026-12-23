@@ -23,7 +23,7 @@ export default function RootLayout({
   children: ReactNode;
 }) {
   return (
-    <html lang="en" data-theme="civic-pacific" suppressHydrationWarning>
+    <html lang="en" data-theme="fern-kowhai" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOTSTRAP_SCRIPT }} />
       </head>
