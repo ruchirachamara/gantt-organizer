@@ -62,7 +62,7 @@ export const ProjectForm = ({
                 key={c}
                 className={`h-6 w-6 cursor-pointer rounded-md border-2 ${
                   c === color
-                    ? "border-ink shadow-[0_0_0_2px_#fff_inset]"
+                    ? "border-ink shadow-[0_0_0_2px_var(--color-canvas)_inset]"
                     : "border-transparent"
                 }`}
                 style={{ background: c }}

@@ -1,7 +1,11 @@
 import { Inject, Injectable } from "@nestjs/common";
 import type { Container } from "@azure/cosmos";
 import { COSMOS_USERS_CONTAINER } from "../cosmos/cosmos.constants";
-import type { RefreshTokenRecord, UserDocument } from "./user.types";
+import type {
+  PasswordResetRecord,
+  RefreshTokenRecord,
+  UserDocument,
+} from "./user.types";
 
 @Injectable()
 export class UsersRepository {
@@ -112,6 +116,37 @@ export class UsersRepository {
     await this.replace({
       ...user,
       refreshTokens: next,
+      updatedAt: new Date().toISOString(),
+    });
+  }
+
+  async findByPasswordResetHash(
+    hash: string
+  ): Promise<UserDocument | null> {
+    const { resources } = await this.container.items
+      .query<UserDocument>({
+        query:
+          "SELECT * FROM c WHERE c.passwordReset.hash = @hash OFFSET 0 LIMIT 1",
+        parameters: [{ name: "@hash", value: hash }],
+      })
+      .fetchAll();
+    const user = resources[0];
+    if (!user?.passwordReset) return null;
+    if (new Date(user.passwordReset.expiresAt).getTime() <= Date.now()) {
+      return null;
+    }
+    return user;
+  }
+
+  async setPasswordReset(
+    userId: string,
+    record: PasswordResetRecord
+  ): Promise<void> {
+    const user = await this.getById(userId);
+    if (!user) return;
+    await this.replace({
+      ...user,
+      passwordReset: record,
       updatedAt: new Date().toISOString(),
     });
   }

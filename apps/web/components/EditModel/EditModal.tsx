@@ -42,8 +42,8 @@ export const EditModal = ({
     <div
       className={
         isTask
-          ? "fixed inset-0 z-[100] flex justify-end bg-[#0c0f1655]"
-          : "fixed inset-0 z-[100] flex items-end justify-center bg-[#0c0f1655] p-0 sm:items-center sm:p-5"
+          ? "fixed inset-0 z-[100] flex justify-end bg-[var(--overlay)]"
+          : "fixed inset-0 z-[100] flex items-end justify-center bg-[var(--overlay)] p-0 sm:items-center sm:p-5"
       }
       onClick={(e) => {
         if (e.target === e.currentTarget) requestCloseRef.current();

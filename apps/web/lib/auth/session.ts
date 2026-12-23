@@ -55,6 +55,8 @@ const AUTH_NO_REFRESH = new Set([
   "/auth/exchange",
   "/auth/captcha/challenge",
   "/auth/captcha/solve",
+  "/auth/forgot-password",
+  "/auth/reset-password",
 ]);
 
 let refreshInFlight: Promise<boolean> | null = null;

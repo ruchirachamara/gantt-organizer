@@ -486,7 +486,7 @@ export const Timeline = () => {
 
   return (
     <>
-      <header className="mb-3 flex flex-wrap items-end justify-between gap-3 sm:mb-4 sm:gap-4">
+      <header className="app-rise relative z-20 mb-3 flex flex-wrap items-end justify-between gap-3 sm:mb-4 sm:gap-4">
         <div className="min-w-0 flex-1">
           <h1 className="m-0 text-[20px] tracking-[-.02em] [font-weight:680] sm:text-[22px]">
             Project Timeline
@@ -503,7 +503,7 @@ export const Timeline = () => {
           <AuthControls />
           <div className="flex flex-wrap items-center justify-end gap-2">
             <span
-              className={`font-mono text-[11px] text-[#1d9a6c] transition-opacity duration-200 ${
+              className={`font-mono text-[11px] text-ok transition-opacity duration-200 ${
                 savedShown ? "opacity-100" : "opacity-0"
               }`}
             >
@@ -530,7 +530,7 @@ export const Timeline = () => {
 
       {!mounted ? (
         <div
-          className="chart-panel rounded-[14px] border border-line bg-panel shadow-[0_1px_2px_#0000000a,0_8px_28px_-18px_#0a0f1a30] max-[420px]:rounded-[12px]"
+          className="chart-panel glass-panel app-rise-delay rounded-[16px] max-[420px]:rounded-[12px]"
           aria-busy="true"
           aria-label="Loading timeline"
         >
@@ -589,14 +589,14 @@ export const Timeline = () => {
           onEditTask={(pid, tid) => setCtx({ kind: "task", pid, tid })}
         />
       ) : (
-      <div className="chart-panel rounded-[14px] border border-line bg-panel shadow-[0_1px_2px_#0000000a,0_8px_28px_-18px_#0a0f1a30] max-[420px]:rounded-[12px]">
+      <div className="chart-panel glass-panel app-rise-delay rounded-[16px] max-[420px]:rounded-[12px]">
         <div className="flex flex-none border-b border-line">
           <div
             className="flex h-[var(--axisH)] flex-none flex-col border-r border-line bg-panel"
             style={{ width: labelW }}
           >
             <div className="flex-1" />
-            <div className="flex h-[52px] items-center border-t border-line bg-[#D8DEE6] px-2.5 font-mono text-[10px] tracking-[.04em] text-[#3D4450] sm:h-[56px] sm:px-[14px] sm:text-[11px]">
+            <div className="axis-strip flex h-[52px] items-center border-t border-line px-2.5 font-mono text-[10px] tracking-[.04em] sm:h-[56px] sm:px-[14px] sm:text-[11px]">
               <span className="sm:hidden">PROJECT</span>
               <span className="hidden sm:inline">DATE ↓ &nbsp;PROJECT</span>
             </div>
@@ -610,18 +610,18 @@ export const Timeline = () => {
               {axisMarks.months.map((m, i) => (
                 <div
                   key={`m${i}`}
-                  className="absolute top-1 text-[10px] uppercase tracking-[.12em] text-[#9aa2ad] [font-weight:680] sm:top-1.5 sm:text-[11px]"
+                  className="absolute top-1 text-[10px] uppercase tracking-[.12em] text-muted [font-weight:680] sm:top-1.5 sm:text-[11px]"
                   style={{ left: m.left }}
                 >
                   {m.label}
                 </div>
               ))}
-              <div className="absolute inset-x-0 bottom-0 top-[28px] border-t border-line bg-[#D8DEE6]" />
+              <div className="axis-strip absolute inset-x-0 bottom-0 top-[28px] border-t border-line" />
               {axisMarks.days.map((day, i) => (
                 <Fragment key={`d${i}`}>
                   <div
                     className={`absolute bottom-0 top-[28px] w-px ${
-                      day.monday ? "bg-[#9AA3AF]" : "bg-[#C5CBD3]"
+                      day.monday ? "bg-[var(--grid-line-strong)]" : "bg-[var(--grid-line)]"
                     }`}
                     style={{ left: day.left }}
                   />
@@ -633,7 +633,7 @@ export const Timeline = () => {
                       className={`text-[9px] uppercase tracking-[.02em] sm:text-[10px] ${
                         day.monday
                           ? "text-ink [font-weight:700]"
-                          : "text-[#3D4450] [font-weight:600]"
+                          : "text-muted [font-weight:600]"
                       }`}
                     >
                       {day.dow}
@@ -642,7 +642,7 @@ export const Timeline = () => {
                       className={`text-[10px] sm:text-[11px] ${
                         day.monday
                           ? "text-ink [font-weight:700]"
-                          : "text-[#14171F] [font-weight:560]"
+                          : "text-ink [font-weight:560]"
                       }`}
                     >
                       {day.label}
@@ -668,7 +668,7 @@ export const Timeline = () => {
             {data.projects.map((p) => (
               <Fragment key={p.id}>
                 <div
-                  className="group relative flex h-[var(--projH)] cursor-pointer items-center gap-2 border-b border-line px-2 pr-11 hover:bg-black/[0.04] sm:gap-[9px] sm:px-3 sm:pr-16"
+                  className="group row-hover relative flex h-[var(--projH)] cursor-pointer items-center gap-2 border-b border-line px-2 pr-11 sm:gap-[9px] sm:px-3 sm:pr-16"
                   onClick={() => setCtx({ kind: "task", pid: p.id, tid: null })}
                   onContextMenu={(e) => {
                     e.preventDefault();
@@ -702,7 +702,7 @@ export const Timeline = () => {
                 {p.tasks.map((t) => (
                   <div
                     key={t.id}
-                    className="flex h-[var(--rowH)] cursor-pointer items-center overflow-hidden text-ellipsis whitespace-nowrap border-b border-line pl-5 pr-2 text-[12px] text-[#3b424d] hover:bg-black/[0.04] hover:text-ink sm:pl-[27px] sm:pr-3 sm:text-[12.5px]"
+                    className="row-hover flex h-[var(--rowH)] cursor-pointer items-center overflow-hidden text-ellipsis whitespace-nowrap border-b border-line pl-5 pr-2 text-[12px] text-muted hover:text-ink sm:pl-[27px] sm:pr-3 sm:text-[12.5px]"
                     title={t.name}
                     onClick={() => setCtx({ kind: "task", pid: p.id, tid: t.id })}
                     onContextMenu={(e) => openTaskMenu(e, p.id, t.id)}
@@ -734,7 +734,7 @@ export const Timeline = () => {
                 style={{ left: todayX }}
               />
               <div
-                className="absolute top-0 z-[7] -translate-x-1/2 whitespace-nowrap rounded-b-md bg-today px-1.5 py-0.5 font-mono text-[9.5px] font-semibold tracking-[.06em] text-white"
+                className="absolute top-0 z-[7] -translate-x-1/2 whitespace-nowrap rounded-b-md bg-today px-1.5 py-0.5 font-mono text-[9.5px] font-semibold tracking-[.06em] text-[var(--today-ink)]"
                 style={{ left: todayX }}
               >
                 TODAY
@@ -769,7 +769,7 @@ export const Timeline = () => {
                         return (
                           <>
                             <div
-                              className={`deadline-hit absolute top-1/2 z-[5] h-[15px] w-[15px] -translate-x-1/2 -translate-y-1/2 rotate-45 rounded-[3px] border-2 border-panel shadow-[0_1px_3px_#00000033] ${
+                              className={`deadline-hit absolute top-1/2 z-[5] h-[15px] w-[15px] -translate-x-1/2 -translate-y-1/2 rotate-45 rounded-[3px] border-2 border-[var(--color-canvas)] shadow-[0_1px_3px_#00000033] ${
                                 deadlineDrag
                                   ? "cursor-grabbing"
                                   : canDrag

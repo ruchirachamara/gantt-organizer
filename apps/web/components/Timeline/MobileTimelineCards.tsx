@@ -15,17 +15,17 @@ const statusForRange = (start: string, end: string, today: string) => {
   const t = toDays(today);
   const s = toDays(start);
   const e = toDays(end);
-  if (e < t) return { label: "Done", className: "text-[#1d9a6c] bg-[#e7f7ef]" };
-  if (s <= t && t <= e) return { label: "Active", className: "text-[#8a5a00] bg-[#fff4dd]" };
-  return { label: "Upcoming", className: "text-muted bg-[#f0f2f5]" };
+  if (e < t) return { label: "Done", className: "text-ok bg-ok/15" };
+  if (s <= t && t <= e) return { label: "Active", className: "text-warn bg-warn/15" };
+  return { label: "Upcoming", className: "text-muted bg-[var(--fill-hover)]" };
 };
 
 const deadlineStatus = (deadline: string, today: string) => {
   const d = toDays(deadline);
   const t = toDays(today);
-  if (d < t) return { label: "Overdue", className: "text-[#c0303a] bg-[#fbeced]" };
-  if (d === t) return { label: "Due today", className: "text-[#c0303a] bg-[#fbeced]" };
-  return { label: `Due ${fmt(deadline)}`, className: "text-[#3d4450] bg-[#eef1f5]" };
+  if (d < t) return { label: "Overdue", className: "text-danger bg-danger/15" };
+  if (d === t) return { label: "Due today", className: "text-danger bg-danger/15" };
+  return { label: `Due ${fmt(deadline)}`, className: "text-muted bg-[var(--fill-hover)]" };
 };
 
 export const MobileTimelineCards = ({
@@ -37,7 +37,7 @@ export const MobileTimelineCards = ({
 }: MobileTimelineCardsProps) => {
   if (data.projects.length === 0) {
     return (
-      <div className="rounded-[14px] border border-line bg-panel px-4 py-10 text-center text-[13px] text-muted">
+      <div className="glass-panel rounded-[16px] px-4 py-10 text-center text-[13px] text-muted">
         No projects yet. Tap <b className="text-ink">+ Project</b> to add one.
       </div>
     );
@@ -50,7 +50,7 @@ export const MobileTimelineCards = ({
         return (
           <section
             key={p.id}
-            className="overflow-hidden rounded-[14px] border border-line bg-panel shadow-[0_1px_2px_#0000000a]"
+            className="glass-panel overflow-hidden rounded-[16px]"
           >
             <div className="flex items-start gap-3 border-b border-line px-3.5 py-3">
               <span
@@ -93,7 +93,7 @@ export const MobileTimelineCards = ({
                     <li key={t.id}>
                       <button
                         type="button"
-                        className={`flex w-full items-start gap-3 border-0 bg-transparent px-3.5 py-3 text-left hover:bg-black/[0.03] ${
+                        className={`row-hover flex w-full items-start gap-3 border-0 bg-transparent px-3.5 py-3 text-left ${
                           i < p.tasks.length - 1 ? "border-b border-line" : ""
                         }`}
                         onClick={() => onEditTask(p.id, t.id)}

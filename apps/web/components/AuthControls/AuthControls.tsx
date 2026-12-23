@@ -2,6 +2,7 @@
 
 import { useAuth } from "@/lib/auth/AuthProvider";
 import { displayName } from "@/lib/auth/session";
+import { ThemeMenu } from "@/components/Theme/ThemeMenu";
 
 export const AuthControls = () => {
   const { user, busy, error, signOut } = useAuth();
@@ -28,6 +29,7 @@ export const AuthControls = () => {
       >
         {greeting}
       </span>
+      <ThemeMenu />
       <button
         type="button"
         className="btn btn-ghost min-h-0 px-2.5 py-1.5 text-[12px]"
@@ -37,7 +39,7 @@ export const AuthControls = () => {
         Sign out
       </button>
       {error && (
-        <span className="w-full text-[11px] text-[#c0303a]">{error}</span>
+        <span className="w-full text-[11px] text-danger">{error}</span>
       )}
     </div>
   );

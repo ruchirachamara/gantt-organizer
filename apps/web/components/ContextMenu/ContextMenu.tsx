@@ -53,7 +53,7 @@ export const ContextMenu = ({ x, y, items, onClose }: ContextMenuProps) => {
   return (
     <div
       ref={menuRef}
-      className="fixed z-[120] min-w-[160px] overflow-hidden rounded-[10px] border border-line bg-panel py-1 shadow-[0_12px_32px_-12px_#0a0f1a55]"
+      className="glass-panel fixed z-[120] min-w-[160px] overflow-hidden rounded-[12px] py-1"
       style={{ left: pos.left, top: pos.top }}
       role="menu"
     >
@@ -64,8 +64,8 @@ export const ContextMenu = ({ x, y, items, onClose }: ContextMenuProps) => {
           role="menuitem"
           className={`flex w-full items-center px-3.5 py-2 text-left text-[13px] transition-colors ${
             item.danger
-              ? "text-[#c0303a] hover:bg-[#fbeced]"
-              : "text-ink hover:bg-black/[0.04]"
+              ? "text-danger hover:bg-danger/15"
+              : "text-ink hover:bg-[var(--fill-hover)]"
           }`}
           onClick={() => {
             item.onSelect();

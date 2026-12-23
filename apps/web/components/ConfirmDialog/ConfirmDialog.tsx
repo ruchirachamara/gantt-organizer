@@ -21,7 +21,7 @@ export const ConfirmDialog = ({
 
   return (
     <div
-      className="fixed inset-0 z-[110] flex items-end justify-center bg-[#0c0f1655] p-0 sm:items-center sm:p-5"
+      className="fixed inset-0 z-[110] flex items-end justify-center bg-[var(--overlay)] p-0 sm:items-center sm:p-5"
       onClick={(e) => {
         if (e.target === e.currentTarget) onCancel();
       }}
@@ -31,9 +31,9 @@ export const ConfirmDialog = ({
           {title}
         </h3>
         <div className="modal-body">
-          <p className="m-0 text-[13.5px] leading-relaxed text-[#3b424d]">{message}</p>
+          <p className="m-0 text-[13.5px] leading-relaxed text-muted">{message}</p>
         </div>
-        <div className="flex items-center justify-end gap-2 border-t border-line bg-[#fafbfc] px-4 py-3.5 sm:px-[18px] pb-[max(14px,env(safe-area-inset-bottom))] sm:pb-3.5">
+        <div className="modal-footer justify-end">
           <button type="button" className="btn btn-ghost" onClick={onCancel}>
             Cancel
           </button>

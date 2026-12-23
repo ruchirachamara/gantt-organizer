@@ -49,8 +49,15 @@ export default function AuthCallbackPage() {
   }, [ready, exchangeLoginCode, setErrorMessage, router]);
 
   return (
-    <div className="flex min-h-[50vh] items-center justify-center text-[13px] text-muted">
-      {message}
+    <div className="auth-page surface-atmosphere fixed inset-0 z-50 flex items-center justify-center">
+      <div className="auth-glow auth-glow-a" aria-hidden />
+      <div className="auth-glow auth-glow-b" aria-hidden />
+      <div className="auth-card text-center">
+        <div className="auth-avatar" aria-hidden>
+          <span className="auth-spinner-light" />
+        </div>
+        <p className="auth-subtitle m-0">{message}</p>
+      </div>
     </div>
   );
 }

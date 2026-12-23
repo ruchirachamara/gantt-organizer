@@ -9,8 +9,15 @@ export const AppShell = () => {
 
   if (!ready) {
     return (
-      <div className="flex min-h-[50vh] items-center justify-center text-[13px] text-muted">
-        Checking session…
+      <div className="auth-page surface-atmosphere fixed inset-0 z-50 flex items-center justify-center">
+        <div className="auth-glow auth-glow-a" aria-hidden />
+        <div className="auth-glow auth-glow-b" aria-hidden />
+        <div className="auth-card text-center">
+          <div className="auth-avatar" aria-hidden>
+            <span className="auth-spinner-light" />
+          </div>
+          <p className="auth-subtitle m-0">Checking session…</p>
+        </div>
       </div>
     );
   }
@@ -18,8 +25,12 @@ export const AppShell = () => {
   if (!user) return <LoginScreen />;
 
   return (
-    <div className="mx-auto w-full min-w-0 max-w-[1320px]">
-      <Timeline />
+    <div className="app-page mx-auto w-full min-w-0 max-w-[1320px]">
+      <div className="app-glow app-glow-a" aria-hidden />
+      <div className="app-glow app-glow-b" aria-hidden />
+      <div className="relative z-[1]">
+        <Timeline />
+      </div>
     </div>
   );
 };

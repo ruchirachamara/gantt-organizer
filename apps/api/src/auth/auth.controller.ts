@@ -18,8 +18,10 @@ import { CaptchaService } from "./captcha.service";
 import { CurrentUser } from "./auth.decorators";
 import type { AuthUser } from "./auth.types";
 import { ExchangeCodeDto } from "./dto/exchange-code.dto";
+import { ForgotPasswordDto } from "./dto/forgot-password.dto";
 import { LoginDto } from "./dto/login.dto";
 import { RegisterDto } from "./dto/register.dto";
+import { ResetPasswordDto } from "./dto/reset-password.dto";
 import { SolveCaptchaDto } from "./dto/solve-captcha.dto";
 import { JwtAuthGuard } from "./jwt-auth.guard";
 
@@ -66,6 +68,26 @@ export class AuthController {
     const pair = await this.auth.login(body);
     this.setAuthCookies(res, pair.accessToken, pair.refreshToken);
     return { user: pair.user };
+  }
+
+  /** Start a password reset for a local account. Always returns a generic message. */
+  @Post("forgot-password")
+  async forgotPassword(
+    @Body() body: ForgotPasswordDto,
+    @Req() req: Request
+  ) {
+    await this.captcha.verify(body.captchaToken, req.ip);
+    return this.auth.requestPasswordReset(body);
+  }
+
+  /** Complete a password reset with a one-time token. */
+  @Post("reset-password")
+  async resetPassword(
+    @Body() body: ResetPasswordDto,
+    @Req() req: Request
+  ) {
+    await this.captcha.verify(body.captchaToken, req.ip);
+    return this.auth.resetPassword(body);
   }
 
   /**

@@ -119,7 +119,7 @@ export const ToastProvider = ({ children }: { children: ReactNode }) => {
           <div
             key={toast.id}
             role="status"
-            className={`toast-item pointer-events-auto flex w-full max-w-[400px] items-start gap-2.5 rounded-[12px] border px-3.5 py-3 text-[13px] leading-snug shadow-[0_1px_2px_#0000000a,0_18px_40px_-22px_#1a274066] ${toneClass(toast.tone)}`}
+            className={`toast-item pointer-events-auto flex w-full max-w-[400px] items-start gap-2.5 rounded-[12px] border px-3.5 py-3 text-[13px] leading-snug shadow-[var(--shadow-panel)] ${toneClass(toast.tone)}`}
           >
             <ToneIcon tone={toast.tone} />
             <p className="m-0 min-w-0 flex-1 pt-px">{toast.message}</p>
@@ -147,17 +147,21 @@ export const useToast = (): ToastApi => {
 const toneClass = (tone: ToastTone): string => {
   switch (tone) {
     case "error":
-      return "border-[#e7b4b8] bg-[#fbeced] text-[#8a2a32]";
+      return "border-danger/40 bg-[#3a1d24] text-[#fecaca]";
     case "success":
-      return "border-[#b7d0b9] bg-[#eef7ef] text-[#1f6b3a]";
+      return "border-ok/40 bg-[#163024] text-[#bbf7d0]";
     default:
-      return "border-line bg-panel text-ink";
+      return "border-line bg-[var(--menu-bg)] text-ink";
   }
 };
 
 const ToneIcon = ({ tone }: { tone: ToastTone }) => {
   const color =
-    tone === "error" ? "#c0303a" : tone === "success" ? "#2f7a48" : "#2F5B8F";
+    tone === "error"
+      ? "var(--color-danger)"
+      : tone === "success"
+        ? "var(--color-ok)"
+        : "var(--color-accent)";
   return (
     <svg
       width="16"
@@ -171,7 +175,7 @@ const ToneIcon = ({ tone }: { tone: ToastTone }) => {
           <circle cx="8" cy="8" r="7" fill={color} />
           <path
             d="M8 4.2v5.2M8 11.3h.01"
-            stroke="#fff"
+            stroke="#091d31"
             strokeWidth="1.6"
             strokeLinecap="round"
           />
@@ -182,7 +186,7 @@ const ToneIcon = ({ tone }: { tone: ToastTone }) => {
           <path
             d="M4.8 8.1l2.1 2.1 4.3-4.4"
             fill="none"
-            stroke="#fff"
+            stroke="#091d31"
             strokeWidth="1.6"
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -193,7 +197,7 @@ const ToneIcon = ({ tone }: { tone: ToastTone }) => {
           <circle cx="8" cy="8" r="7" fill={color} />
           <path
             d="M8 4.5v.01M8 7v4.3"
-            stroke="#fff"
+            stroke="#091d31"
             strokeWidth="1.6"
             strokeLinecap="round"
           />

@@ -1,11 +1,77 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useState,
+  type FormEvent,
+  type InputHTMLAttributes,
+  type ReactNode,
+} from "react";
 import { useAuth } from "@/lib/auth/AuthProvider";
 import { useToast } from "@/components/Toast";
 import { apiBase } from "@/lib/auth/session";
+import { RobotCheck } from "./RobotCheck";
 
-type AuthMode = "signin" | "signup";
+type AuthMode = "signin" | "signup" | "forgot";
+
+const MailIcon = () => (
+  <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden>
+    <path
+      fill="currentColor"
+      d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4-8 5L4 8V6l8 5 8-5v2z"
+    />
+  </svg>
+);
+
+const LockIcon = () => (
+  <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden>
+    <path
+      fill="currentColor"
+      d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zM9 6c0-1.66 1.34-3 3-3s3 1.34 3 3v2H9V6zm9 14H6V10h12v10zm-6-3c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2z"
+    />
+  </svg>
+);
+
+const UserIcon = () => (
+  <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden>
+    <path
+      fill="currentColor"
+      d="M12 12c2.7 0 4.8-2.1 4.8-4.8S14.7 2.4 12 2.4 7.2 4.5 7.2 7.2 9.3 12 12 12zm0 2.4c-3.2 0-9.6 1.6-9.6 4.8v2.4h19.2v-2.4c0-3.2-6.4-4.8-9.6-4.8z"
+    />
+  </svg>
+);
+
+const EyeIcon = ({ off }: { off?: boolean }) =>
+  off ? (
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden>
+      <path
+        fill="currentColor"
+        d="M12 6.5c2.8 0 5.3 1.5 6.8 3.8L21 8.9C19.1 6 15.8 4 12 4S4.9 6 3 8.9l1.4 1.4C6.7 8 9.2 6.5 12 6.5zm9.2 13.1L4.4 2.8 3 4.2l3.1 3.1C4.4 8.6 3 10.1 2 12c1.9 3.7 5.7 6.2 10 6.2 1.5 0 2.9-.3 4.2-.9l3.6 3.6 1.4-1.3zM12 16.2A4.2 4.2 0 0 1 7.8 12c0-.6.1-1.1.3-1.6l5.5 5.5c-.5.2-1 .3-1.6.3zm7.7-1.6-2.3-2.3c.1-.4.2-.8.2-1.3A4.2 4.2 0 0 0 12 6.8c-.4 0-.8.1-1.2.2L8.5 4.7C9.6 4.3 10.8 4 12 4c4.3 0 8.1 2.5 10 6.2-.6 1.2-1.4 2.3-2.3 3.4z"
+      />
+    </svg>
+  ) : (
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden>
+      <path
+        fill="currentColor"
+        d="M12 6a9.8 9.8 0 0 0-9.5 6A9.8 9.8 0 0 0 12 18a9.8 9.8 0 0 0 9.5-6A9.8 9.8 0 0 0 12 6zm0 10a4 4 0 1 1 0-8 4 4 0 0 1 0 8zm0-2.2A1.8 1.8 0 1 0 12 10a1.8 1.8 0 0 0 0 3.8z"
+      />
+    </svg>
+  );
+
+const AuthField = ({
+  icon,
+  trailing,
+  ...inputProps
+}: {
+  icon: ReactNode;
+  trailing?: ReactNode;
+} & InputHTMLAttributes<HTMLInputElement>) => (
+  <label className="auth-field">
+    <span className="auth-field-icon">{icon}</span>
+    <input {...inputProps} />
+    {trailing}
+  </label>
+);
 
 export const LoginScreen = () => {
   const {
@@ -30,26 +96,48 @@ export const LoginScreen = () => {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
   const [signinCaptchaToken, setSigninCaptchaToken] = useState("");
   const [signupCaptchaToken, setSignupCaptchaToken] = useState("");
+  const [forgotCaptchaToken, setForgotCaptchaToken] = useState("");
   const [signinCaptchaKey, setSigninCaptchaKey] = useState(0);
   const [signupCaptchaKey, setSignupCaptchaKey] = useState(0);
+  const [forgotCaptchaKey, setForgotCaptchaKey] = useState(0);
+  const [devResetUrl, setDevResetUrl] = useState("");
+  const [shake, setShake] = useState(false);
+
+  const bumpShake = () => {
+    setShake(false);
+    requestAnimationFrame(() => setShake(true));
+  };
 
   useEffect(() => {
     if (!error) return;
     toast.error(error);
+    bumpShake();
     clearError();
   }, [error, toast, clearError]);
+
+  const fail = (message: string) => {
+    toast.error(message);
+    bumpShake();
+  };
 
   const switchMode = (next: AuthMode) => {
     setMode(next);
     clearError();
     setPassword("");
     setConfirmPassword("");
+    setShowPassword(false);
+    setShowConfirm(false);
     setSigninCaptchaToken("");
     setSignupCaptchaToken("");
+    setForgotCaptchaToken("");
     setSigninCaptchaKey((k) => k + 1);
     setSignupCaptchaKey((k) => k + 1);
+    setForgotCaptchaKey((k) => k + 1);
+    setDevResetUrl("");
   };
 
   const onSignIn = async (event: FormEvent) => {
@@ -57,15 +145,15 @@ export const LoginScreen = () => {
     clearError();
 
     if (!identifier.trim()) {
-      toast.error("Please enter your email or username.");
+      fail("Please enter your email or username.");
       return;
     }
     if (!password) {
-      toast.error("Please enter your password.");
+      fail("Please enter your password.");
       return;
     }
     if (!signinCaptchaToken) {
-      toast.error("Please complete the robot check.");
+      fail("Please complete the robot check.");
       return;
     }
 
@@ -88,53 +176,51 @@ export const LoginScreen = () => {
     clearError();
 
     if (!firstName.trim()) {
-      toast.error("Please enter your first name.");
+      fail("Please enter your first name.");
       return;
     }
     if (!lastName.trim()) {
-      toast.error("Please enter your last name.");
+      fail("Please enter your last name.");
       return;
     }
     if (!email.trim()) {
-      toast.error("Please enter your email.");
+      fail("Please enter your email.");
       return;
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      toast.error("Please enter a valid email address.");
+      fail("Please enter a valid email address.");
       return;
     }
     if (!username.trim()) {
-      toast.error("Please choose a username.");
+      fail("Please choose a username.");
       return;
     }
     if (username.trim().length < 3) {
-      toast.error("Username must be at least 3 characters.");
+      fail("Username must be at least 3 characters.");
       return;
     }
     if (!/^[a-zA-Z0-9._]+$/.test(username.trim())) {
-      toast.error(
-        "Username may only contain letters, numbers, dots, and underscores."
-      );
+      fail("Username may only contain letters, numbers, dots, and underscores.");
       return;
     }
     if (!password) {
-      toast.error("Please enter a password.");
+      fail("Please enter a password.");
       return;
     }
     if (password.length < 8) {
-      toast.error("Password must be at least 8 characters.");
+      fail("Password must be at least 8 characters.");
       return;
     }
     if (!confirmPassword) {
-      toast.error("Please confirm your password.");
+      fail("Please confirm your password.");
       return;
     }
     if (password !== confirmPassword) {
-      toast.error("Passwords do not match.");
+      fail("Passwords do not match.");
       return;
     }
     if (!signupCaptchaToken) {
-      toast.error("Please complete the robot check.");
+      fail("Please complete the robot check.");
       return;
     }
 
@@ -157,28 +243,87 @@ export const LoginScreen = () => {
     }
   };
 
+  const onForgot = async (event: FormEvent) => {
+    event.preventDefault();
+    clearError();
+    setDevResetUrl("");
+
+    if (!identifier.trim()) {
+      fail("Please enter your email or username.");
+      return;
+    }
+    if (!forgotCaptchaToken) {
+      fail("Please complete the robot check.");
+      return;
+    }
+
+    try {
+      const res = await fetch(`${apiBase()}/auth/forgot-password`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          identifier: identifier.trim(),
+          captchaToken: forgotCaptchaToken,
+        }),
+      });
+      const body = (await res.json().catch(() => null)) as {
+        message?: string | string[];
+        resetUrl?: string;
+      } | null;
+      if (!res.ok) {
+        const msg = Array.isArray(body?.message)
+          ? body.message.join(", ")
+          : body?.message;
+        throw new Error(msg || "Could not start a password reset");
+      }
+      toast.success(
+        typeof body?.message === "string"
+          ? body.message
+          : "If an account exists for that email or username, a reset link is on its way."
+      );
+      if (body?.resetUrl) setDevResetUrl(body.resetUrl);
+      setForgotCaptchaToken("");
+      setForgotCaptchaKey((k) => k + 1);
+    } catch (err) {
+      fail(err instanceof Error ? err.message : "Could not start a password reset");
+      setForgotCaptchaToken("");
+      setForgotCaptchaKey((k) => k + 1);
+    }
+  };
+
   return (
-    <div className="surface-atmosphere fixed inset-0 z-50 flex items-center justify-center overflow-y-auto py-8">
-      <div
-        aria-hidden
-        className="surface-atmosphere-grid pointer-events-none absolute inset-0"
-      />
+    <div className="auth-page surface-atmosphere fixed inset-0 z-50 flex items-center justify-center overflow-y-auto py-8">
+      <div className="auth-glow auth-glow-a" aria-hidden />
+      <div className="auth-glow auth-glow-b" aria-hidden />
 
-      <main className="relative z-10 mx-4 w-full max-w-[420px] rounded-[16px] border border-line bg-panel px-7 py-8 shadow-[0_1px_2px_#0000000a,0_28px_56px_-28px_#1a274066]">
-        <p className="m-0 font-mono text-[11px] tracking-[0.08em] text-accent uppercase">
-          Gantt Timelines
-        </p>
-        <h1 className="mt-2 mb-0 text-[26px] leading-tight tracking-[-0.03em] text-ink [font-weight:680]">
-          {mode === "signin" ? "Sign in to continue" : "Create your account"}
-        </h1>
-        <p className="mt-2 mb-0 text-[14px] leading-relaxed text-muted">
-          {mode === "signin"
-            ? "Sign in with email and password, or continue with Google or LinkedIn."
-            : "Register with your details. You’ll be signed in automatically afterward."}
-        </p>
+      <main className={`auth-card${busy ? " is-busy" : ""}${shake ? " has-error" : ""}`}>
+        <div className="auth-avatar" aria-hidden>
+          <AvatarIcon />
+        </div>
+        <div className="auth-copy">
+          <p className="m-0 font-mono text-[11px] tracking-[0.08em] text-accent uppercase">
+            Gantt Timelines
+          </p>
+          <h1 className="auth-title mt-2">
+            {mode === "signin"
+              ? "Sign in"
+              : mode === "signup"
+                ? "Create account"
+                : "Forgot password"}
+          </h1>
+          <p className="auth-subtitle">
+            {mode === "signin"
+              ? "Welcome back, please sign in"
+              : mode === "signup"
+                ? "Register with your details to get started"
+                : "Enter the email or username for your account"}
+          </p>
+        </div>
 
+        {mode !== "forgot" && (
         <div
-          className="mt-5 grid grid-cols-2 gap-1 rounded-lg border border-line bg-[#f4f6f9] p-1"
+          className="auth-tablist"
           role="tablist"
           aria-label="Authentication mode"
         >
@@ -186,11 +331,7 @@ export const LoginScreen = () => {
             type="button"
             role="tab"
             aria-selected={mode === "signin"}
-            className={`rounded-md px-3 py-2 text-[13px] transition-colors ${
-              mode === "signin"
-                ? "bg-panel text-ink shadow-sm [font-weight:600]"
-                : "bg-transparent text-muted hover:text-ink"
-            }`}
+            className="auth-tab"
             onClick={() => switchMode("signin")}
             disabled={busy}
           >
@@ -200,50 +341,94 @@ export const LoginScreen = () => {
             type="button"
             role="tab"
             aria-selected={mode === "signup"}
-            className={`rounded-md px-3 py-2 text-[13px] transition-colors ${
-              mode === "signup"
-                ? "bg-panel text-ink shadow-sm [font-weight:600]"
-                : "bg-transparent text-muted hover:text-ink"
-            }`}
+            className="auth-tab"
             onClick={() => switchMode("signup")}
             disabled={busy}
           >
             Sign up
           </button>
         </div>
+        )}
 
-        {mode === "signin" ? (
+        {mode === "forgot" ? (
+          <form className="auth-form mt-5" onSubmit={onForgot} noValidate>
+            <AuthField
+              icon={<UserIcon />}
+              type="text"
+              autoComplete="username"
+              placeholder="Email or username"
+              aria-label="Email or username"
+              value={identifier}
+              onChange={(e) => setIdentifier(e.target.value)}
+              disabled={busy}
+            />
+            <RobotCheck
+              key={forgotCaptchaKey}
+              disabled={busy}
+              onTokenChange={setForgotCaptchaToken}
+            />
+            <button
+              type="submit"
+              className="auth-submit"
+              disabled={busy || !forgotCaptchaToken}
+            >
+              Send reset link
+            </button>
+            {devResetUrl && (
+              <p className="m-0 text-center text-[12px] text-muted">
+                Local reset link:{" "}
+                <a className="text-accent underline-offset-2 hover:underline" href={devResetUrl}>
+                  Choose a new password
+                </a>
+              </p>
+            )}
+          </form>
+        ) : mode === "signin" ? (
           <form
-            className="mt-5 flex flex-col gap-3"
+            className="auth-form mt-5"
             onSubmit={onSignIn}
             noValidate
           >
-            <label className="block">
-              <span className="mb-[5px] block text-[11px] font-semibold uppercase tracking-[.04em] text-muted">
-                Email or username
-              </span>
-              <input
-                className="field-input"
-                type="text"
-                autoComplete="username"
-                value={identifier}
-                onChange={(e) => setIdentifier(e.target.value)}
+            <AuthField
+              icon={<UserIcon />}
+              type="text"
+              autoComplete="username"
+              placeholder="Email or username"
+              aria-label="Email or username"
+              value={identifier}
+              onChange={(e) => setIdentifier(e.target.value)}
+              disabled={busy}
+            />
+            <AuthField
+              icon={<LockIcon />}
+              type={showPassword ? "text" : "password"}
+              autoComplete="current-password"
+              placeholder="Password"
+              aria-label="Password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              disabled={busy}
+              trailing={
+                <button
+                  className="auth-eye"
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                >
+                  <EyeIcon off={showPassword} />
+                </button>
+              }
+            />
+            <div className="auth-row">
+              <button
+                type="button"
+                className="auth-forgot"
+                onClick={() => switchMode("forgot")}
                 disabled={busy}
-              />
-            </label>
-            <label className="block">
-              <span className="mb-[5px] block text-[11px] font-semibold uppercase tracking-[.04em] text-muted">
-                Password
-              </span>
-              <input
-                className="field-input"
-                type="password"
-                autoComplete="current-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                disabled={busy}
-              />
-            </label>
+              >
+                Forgot password?
+              </button>
+            </div>
             <RobotCheck
               key={signinCaptchaKey}
               disabled={busy}
@@ -251,98 +436,107 @@ export const LoginScreen = () => {
             />
             <button
               type="submit"
-              className="btn btn-primary mt-1 w-full py-3 text-[14px] disabled:cursor-not-allowed disabled:opacity-70"
+              className="auth-submit"
               disabled={busy || !signinCaptchaToken}
             >
-              {busy ? "Signing in…" : "Sign in"}
+              {busy ? (
+                <>
+                  <span className="auth-spinner" aria-hidden />
+                  Signing in…
+                </>
+              ) : (
+                "Sign in"
+              )}
             </button>
           </form>
         ) : (
           <form
-            className="mt-5 flex flex-col gap-3"
+            className="auth-form mt-5"
             onSubmit={onSignUp}
             noValidate
           >
             <div className="grid grid-cols-2 gap-2.5">
-              <label className="block">
-                <span className="mb-[5px] block text-[11px] font-semibold uppercase tracking-[.04em] text-muted">
-                  First name
-                </span>
-                <input
-                  className="field-input"
-                  type="text"
-                  autoComplete="given-name"
-                  value={firstName}
-                  onChange={(e) => setFirstName(e.target.value)}
-                  disabled={busy}
-                />
-              </label>
-              <label className="block">
-                <span className="mb-[5px] block text-[11px] font-semibold uppercase tracking-[.04em] text-muted">
-                  Last name
-                </span>
-                <input
-                  className="field-input"
-                  type="text"
-                  autoComplete="family-name"
-                  value={lastName}
-                  onChange={(e) => setLastName(e.target.value)}
-                  disabled={busy}
-                />
-              </label>
-            </div>
-            <label className="block">
-              <span className="mb-[5px] block text-[11px] font-semibold uppercase tracking-[.04em] text-muted">
-                Email
-              </span>
-              <input
-                className="field-input"
-                type="email"
-                autoComplete="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                disabled={busy}
-              />
-            </label>
-            <label className="block">
-              <span className="mb-[5px] block text-[11px] font-semibold uppercase tracking-[.04em] text-muted">
-                Username
-              </span>
-              <input
-                className="field-input"
+              <AuthField
+                icon={<UserIcon />}
                 type="text"
-                autoComplete="username"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
+                autoComplete="given-name"
+                placeholder="First name"
+                aria-label="First name"
+                value={firstName}
+                onChange={(e) => setFirstName(e.target.value)}
                 disabled={busy}
               />
-            </label>
-            <label className="block">
-              <span className="mb-[5px] block text-[11px] font-semibold uppercase tracking-[.04em] text-muted">
-                Password
-              </span>
-              <input
-                className="field-input"
-                type="password"
-                autoComplete="new-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
+              <AuthField
+                icon={<UserIcon />}
+                type="text"
+                autoComplete="family-name"
+                placeholder="Last name"
+                aria-label="Last name"
+                value={lastName}
+                onChange={(e) => setLastName(e.target.value)}
                 disabled={busy}
               />
-            </label>
-            <label className="block">
-              <span className="mb-[5px] block text-[11px] font-semibold uppercase tracking-[.04em] text-muted">
-                Confirm password
-              </span>
-              <input
-                className="field-input"
-                type="password"
-                autoComplete="new-password"
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                disabled={busy}
-              />
-            </label>
+            </div>
+            <AuthField
+              icon={<MailIcon />}
+              type="email"
+              autoComplete="email"
+              placeholder="Email address"
+              aria-label="Email address"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              disabled={busy}
+            />
+            <AuthField
+              icon={<UserIcon />}
+              type="text"
+              autoComplete="username"
+              placeholder="Username"
+              aria-label="Username"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              disabled={busy}
+            />
+            <AuthField
+              icon={<LockIcon />}
+              type={showPassword ? "text" : "password"}
+              autoComplete="new-password"
+              placeholder="Password"
+              aria-label="Password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              disabled={busy}
+              trailing={
+                <button
+                  className="auth-eye"
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                >
+                  <EyeIcon off={showPassword} />
+                </button>
+              }
+            />
+            <AuthField
+              icon={<LockIcon />}
+              type={showConfirm ? "text" : "password"}
+              autoComplete="new-password"
+              placeholder="Confirm password"
+              aria-label="Confirm password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              disabled={busy}
+              trailing={
+                <button
+                  className="auth-eye"
+                  type="button"
+                  onClick={() => setShowConfirm((v) => !v)}
+                  aria-label={showConfirm ? "Hide password" : "Show password"}
+                >
+                  <EyeIcon off={showConfirm} />
+                </button>
+              }
+            />
             <RobotCheck
               key={signupCaptchaKey}
               disabled={busy}
@@ -350,10 +544,17 @@ export const LoginScreen = () => {
             />
             <button
               type="submit"
-              className="btn btn-primary mt-1 w-full py-3 text-[14px] disabled:cursor-not-allowed disabled:opacity-70"
+              className="auth-submit"
               disabled={busy || !signupCaptchaToken}
             >
-              {busy ? "Creating account…" : "Create account"}
+              {busy ? (
+                <>
+                  <span className="auth-spinner" aria-hidden />
+                  Creating account…
+                </>
+              ) : (
+                "Create account"
+              )}
             </button>
           </form>
         )}
@@ -371,7 +572,7 @@ export const LoginScreen = () => {
             <div className="flex flex-col gap-2.5">
               <button
                 type="button"
-                className="btn btn-primary flex w-full items-center justify-center gap-2.5 py-3 text-[14px] disabled:cursor-not-allowed disabled:opacity-70"
+                className="auth-sso auth-sso-google"
                 disabled={busy || !googleConfigured}
                 onClick={() => startGoogleLogin()}
               >
@@ -381,7 +582,7 @@ export const LoginScreen = () => {
 
               <button
                 type="button"
-                className="btn btn-ghost flex w-full items-center justify-center gap-2.5 border border-line py-3 text-[14px] disabled:cursor-not-allowed disabled:opacity-70"
+                className="auth-sso auth-sso-linkedin"
                 disabled={busy || !linkedInConfigured}
                 onClick={() => startLinkedInLogin()}
               >
@@ -393,7 +594,7 @@ export const LoginScreen = () => {
         )}
 
         {mode === "signin" && !configured && (
-          <div className="mt-4 rounded-lg border border-line bg-[#f4f6f9] px-3 py-2.5 text-[12px] leading-snug text-muted">
+          <div className="mt-4 rounded-lg border border-line bg-[var(--fill-muted)] px-3 py-2.5 text-[12px] leading-snug text-muted">
             <p className="m-0">
               SSO is optional. You can sign in with email and password, or add
               Google/LinkedIn OAuth credentials and restart{" "}
@@ -402,13 +603,23 @@ export const LoginScreen = () => {
           </div>
         )}
 
-        <p className="mt-6 mb-0 text-center text-[11px] text-muted">
-          {mode === "signin" ? (
+        <p className="auth-switch">
+          {mode === "forgot" ? (
             <>
-              New here?{" "}
+              Remembered it?{" "}
               <button
                 type="button"
-                className="cursor-pointer border-0 bg-transparent p-0 text-[11px] text-accent underline-offset-2 hover:underline"
+                onClick={() => switchMode("signin")}
+                disabled={busy}
+              >
+                Back to sign in
+              </button>
+            </>
+          ) : mode === "signin" ? (
+            <>
+              No account?{" "}
+              <button
+                type="button"
                 onClick={() => switchMode("signup")}
                 disabled={busy}
               >
@@ -417,10 +628,9 @@ export const LoginScreen = () => {
             </>
           ) : (
             <>
-              Already have an account?{" "}
+              Already registered?{" "}
               <button
                 type="button"
-                className="cursor-pointer border-0 bg-transparent p-0 text-[11px] text-accent underline-offset-2 hover:underline"
                 onClick={() => switchMode("signin")}
                 disabled={busy}
               >
@@ -434,133 +644,14 @@ export const LoginScreen = () => {
   );
 };
 
-const RobotCheck = ({
-  disabled,
-  onTokenChange,
-}: {
-  disabled: boolean;
-  onTokenChange: (token: string) => void;
-}) => {
-  const [prompt, setPrompt] = useState("Loading robot check…");
-  const [challengeToken, setChallengeToken] = useState("");
-  const [answer, setAnswer] = useState("");
-  const [verified, setVerified] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const loadChallenge = useCallback(async () => {
-    setBusy(true);
-    setError(null);
-    setVerified(false);
-    setAnswer("");
-    onTokenChange("");
-    try {
-      const res = await fetch(`${apiBase()}/auth/captcha/challenge`, {
-        credentials: "include",
-      });
-      const body = (await res.json().catch(() => null)) as {
-        challengeToken?: string;
-        prompt?: string;
-        message?: string | string[];
-      } | null;
-      if (!res.ok || !body?.challengeToken || !body.prompt) {
-        const msg = Array.isArray(body?.message)
-          ? body.message.join(", ")
-          : body?.message;
-        throw new Error(msg || "Could not load robot check");
-      }
-      setChallengeToken(body.challengeToken);
-      setPrompt(body.prompt);
-    } catch (err) {
-      setPrompt("Robot check unavailable");
-      setError(err instanceof Error ? err.message : "Robot check failed to load");
-    } finally {
-      setBusy(false);
-    }
-  }, [onTokenChange]);
-
-  useEffect(() => {
-    void loadChallenge();
-  }, [loadChallenge]);
-
-  const onVerify = async () => {
-    if (!challengeToken) {
-      setError("Robot check is not ready yet.");
-      return;
-    }
-    if (!answer.trim()) {
-      setError("Please answer the question.");
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    try {
-      const res = await fetch(`${apiBase()}/auth/captcha/solve`, {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          challengeToken,
-          answer: answer.trim(),
-        }),
-      });
-      const body = (await res.json().catch(() => null)) as {
-        captchaToken?: string;
-        message?: string | string[];
-      } | null;
-      if (!res.ok || !body?.captchaToken) {
-        const msg = Array.isArray(body?.message)
-          ? body.message.join(", ")
-          : body?.message;
-        throw new Error(msg || "Robot check failed");
-      }
-      setVerified(true);
-      onTokenChange(body.captchaToken);
-    } catch (err) {
-      setVerified(false);
-      onTokenChange("");
-      setError(err instanceof Error ? err.message : "Robot check failed");
-      void loadChallenge();
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div className="rounded-lg border border-line bg-[#f4f6f9] px-3 py-3">
-      <p className="m-0 text-[13px] text-ink">{prompt}</p>
-      <div className="mt-2 flex gap-2">
-        <input
-          className="field-input flex-1"
-          type="text"
-          inputMode="numeric"
-          autoComplete="off"
-          placeholder="Your answer"
-          value={answer}
-          onChange={(e) => setAnswer(e.target.value)}
-          disabled={disabled || busy || verified || !challengeToken}
-          aria-label="Robot check answer"
-        />
-        <button
-          type="button"
-          className="btn btn-ghost shrink-0 border border-line px-3 text-[13px] disabled:cursor-not-allowed disabled:opacity-70"
-          onClick={() => void onVerify()}
-          disabled={disabled || busy || verified || !challengeToken}
-        >
-          {verified ? "Verified" : busy ? "Checking…" : "Verify"}
-        </button>
-      </div>
-      {verified && (
-        <p className="mt-2 mb-0 text-[12px] text-[#0f7b4a]">
-          You’re verified — continue below.
-        </p>
-      )}
-      {error && !verified && (
-        <p className="mt-2 mb-0 text-[12px] text-[#b42318]">{error}</p>
-      )}
-    </div>
-  );
-};
+const AvatarIcon = () => (
+  <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden>
+    <path
+      fill="currentColor"
+      d="M12 12c2.7 0 4.8-2.1 4.8-4.8S14.7 2.4 12 2.4 7.2 4.5 7.2 7.2 9.3 12 12 12zm0 2.4c-3.2 0-9.6 1.6-9.6 4.8v.8h19.2v-.8c0-3.2-6.4-4.8-9.6-4.8z"
+    />
+  </svg>
+);
 
 const GoogleMark = () => (
   <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden>

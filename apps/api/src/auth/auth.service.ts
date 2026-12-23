@@ -13,6 +13,9 @@ import type { AuthUser } from "./auth.types";
 import { hashPassword, verifyPassword } from "./password";
 import type { LoginDto } from "./dto/login.dto";
 import type { RegisterDto } from "./dto/register.dto";
+import type { ForgotPasswordDto } from "./dto/forgot-password.dto";
+import type { ResetPasswordDto } from "./dto/reset-password.dto";
+import { MailService } from "./mail.service";
 import { UsersRepository } from "../users/users.repository";
 import type { UserDocument } from "../users/user.types";
 
@@ -32,6 +35,9 @@ export const SESSION_MAX_AGE_MS = ACCESS_MAX_AGE_MS;
 
 const STATE_TTL_MS = 10 * 60 * 1000;
 const EXCHANGE_TTL_MS = 60 * 1000;
+const RESET_TTL_MS = 30 * 60 * 1000;
+const RESET_GENERIC_MESSAGE =
+  "If an account exists for that email or username, a reset link is on its way.";
 
 type OAuthPurpose = "google_oauth" | "linkedin_oauth";
 
@@ -60,7 +66,8 @@ export class AuthService {
 
   constructor(
     private readonly config: ConfigService,
-    private readonly users: UsersRepository
+    private readonly users: UsersRepository,
+    private readonly mail: MailService
   ) {}
 
   isGoogleConfigured(): boolean {
@@ -319,6 +326,64 @@ export class AuthService {
     }
 
     return this.issueTokenPair(this.toAuthUser(user));
+  }
+
+  async requestPasswordReset(
+    dto: ForgotPasswordDto
+  ): Promise<{ ok: true; message: string; resetUrl?: string }> {
+    const identifier = dto.identifier.trim();
+    const generic = { ok: true as const, message: RESET_GENERIC_MESSAGE };
+    if (!identifier) return generic;
+
+    const lower = identifier.toLowerCase();
+    const user = identifier.includes("@")
+      ? await this.users.findByEmailLower(lower)
+      : (await this.users.findByUsernameLower(lower)) ||
+        (await this.users.findByEmailLower(lower));
+
+    if (!user?.passwordHash || !user.email) {
+      return generic;
+    }
+
+    const rawToken = randomBytes(32).toString("base64url");
+    const now = new Date();
+    await this.users.setPasswordReset(user.id, {
+      hash: this.hashRefreshToken(rawToken),
+      createdAt: now.toISOString(),
+      expiresAt: new Date(now.getTime() + RESET_TTL_MS).toISOString(),
+    });
+
+    const resetUrl = `${this.getFrontendOrigin()}/auth/reset?token=${encodeURIComponent(rawToken)}`;
+    const mailed = await this.mail.sendPasswordReset(user.email, resetUrl);
+    if (mailed) return generic;
+
+    const allowDevLink =
+      this.config.get<string>("PASSWORD_RESET_DEV_LINKS")?.trim() === "true" ||
+      process.env.NODE_ENV !== "production";
+    if (allowDevLink) {
+      return { ...generic, resetUrl };
+    }
+    return generic;
+  }
+
+  async resetPassword(dto: ResetPasswordDto): Promise<{ ok: true }> {
+    if (dto.password !== dto.confirmPassword) {
+      throw new BadRequestException("Passwords do not match");
+    }
+    const hash = this.hashRefreshToken(dto.token.trim());
+    const user = await this.users.findByPasswordResetHash(hash);
+    if (!user?.passwordHash) {
+      throw new BadRequestException("This reset link is invalid or has expired");
+    }
+
+    await this.users.replace({
+      ...user,
+      passwordHash: await hashPassword(dto.password),
+      passwordReset: null,
+      refreshTokens: [],
+      updatedAt: new Date().toISOString(),
+    });
+    return { ok: true };
   }
 
   /**

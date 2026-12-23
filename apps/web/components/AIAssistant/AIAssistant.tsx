@@ -103,10 +103,10 @@ export function AIAssistant({
   };
 
   return (
-    <section className="mb-3.5 rounded-[12px] border border-line bg-panel shadow-[0_1px_2px_#00000008]">
+    <section className="glass-panel app-rise mb-3.5 rounded-[16px]">
       <button
         type="button"
-        className="flex w-full items-center gap-2 px-3 py-2.5 text-left hover:bg-black/3"
+        className="flex w-full items-center gap-2 px-3 py-2.5 text-left hover:bg-[var(--fill-muted)]"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
       >
@@ -151,14 +151,14 @@ export function AIAssistant({
           </div>
 
           {error && (
-            <p className="mt-2 rounded-lg border border-[#e7b4b8] bg-[#fbeced] px-3 py-2 text-[13px] text-[#c0303a]">
+            <p className="mt-2 rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-[13px] text-danger">
               {error}
             </p>
           )}
 
           {loading && (
             <div
-              className="mt-3 rounded-lg border border-line-strong bg-[#f8f9fb] px-3 py-2.5"
+              className="mt-3 rounded-lg border border-line-strong bg-[var(--fill-muted)] px-3 py-2.5"
               aria-busy="true"
               aria-label="Generating proposal"
             >
@@ -175,7 +175,7 @@ export function AIAssistant({
           )}
 
           {preview && !loading && (
-            <div className="mt-3 rounded-lg border border-line-strong bg-[#f8f9fb] px-3 py-2.5">
+            <div className="mt-3 rounded-lg border border-line-strong bg-[var(--fill-muted)] px-3 py-2.5">
               <p className="m-0 text-[13px] text-ink">
                 <span className="font-semibold">Proposed changes: </span>
                 {preview.summary}

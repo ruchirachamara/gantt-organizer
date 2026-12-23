@@ -5,6 +5,13 @@ export type RefreshTokenRecord = {
   createdAt: string;
 };
 
+export type PasswordResetRecord = {
+  /** SHA-256 hex of the opaque reset token. */
+  hash: string;
+  expiresAt: string;
+  createdAt: string;
+};
+
 export type AuthProvider = "local" | "google" | "linkedin";
 
 export type UserDocument = {
@@ -20,6 +27,7 @@ export type UserDocument = {
   picture?: string;
   providers: AuthProvider[];
   refreshTokens: RefreshTokenRecord[];
+  passwordReset?: PasswordResetRecord | null;
   createdAt: string;
   updatedAt: string;
 };
