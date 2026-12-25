@@ -358,6 +358,16 @@ body {
   -webkit-backdrop-filter: blur(18px);
 }
 
+.flag-banner {
+  border: 1px solid var(--color-line);
+  border-radius: 12px;
+  background: var(--color-accent-soft);
+  color: var(--color-ink);
+  padding: 10px 14px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
 @keyframes toast-in {
   from {
     opacity: 0;
@@ -458,7 +468,8 @@ body {
 
 .auth-page {
   position: relative;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
   background-color: var(--color-canvas);
   background-image: var(--atmosphere-wash);
   background-attachment: fixed;
@@ -1083,5 +1094,283 @@ body {
       padding-left: 16px;
       padding-right: 16px;
     }
+  }
+}
+
+.scene-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: hidden;
+  background:
+    radial-gradient(720px 420px at 12% 78%, color-mix(in srgb, var(--color-accent) 16%, transparent), transparent 62%),
+    radial-gradient(680px 380px at 88% 18%, color-mix(in srgb, var(--page-grad-3) 80%, transparent), transparent 58%),
+    linear-gradient(160deg, var(--page-grad-1) 0%, var(--page-grad-2) 46%, var(--page-grad-3) 100%);
+}
+
+.scene-character {
+  position: absolute;
+  display: block;
+  height: auto;
+  user-select: none;
+  filter: drop-shadow(0 18px 28px color-mix(in srgb, var(--color-ink) 18%, transparent));
+  animation: scene-character-float 7.5s ease-in-out infinite;
+}
+
+.scene-character-left {
+  left: max(-12px, 1.5vw);
+  bottom: 5vh;
+  width: min(360px, 30vw);
+}
+
+.scene-character-right {
+  right: max(-12px, 1.5vw);
+  bottom: 6vh;
+  width: min(340px, 28vw);
+  animation-delay: -2.2s;
+}
+
+.look-3d.app-page .scene-character {
+  opacity: 0.94;
+}
+
+.look-3d.app-page .scene-character-left,
+.look-3d.app-page .scene-character-right {
+  width: min(220px, 18vw);
+}
+
+@media (min-width: 1180px) {
+  .look-3d.app-page {
+    max-width: none;
+    padding-left: 188px;
+    padding-right: 188px;
+  }
+}
+
+@keyframes scene-character-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-10px);
+  }
+}
+
+@media (max-width: 900px) {
+  .scene-character-left {
+    width: min(220px, 48vw);
+    left: -36px;
+    bottom: 1vh;
+  }
+
+  .scene-character-right {
+    width: min(200px, 44vw);
+    right: -32px;
+    bottom: 3vh;
+  }
+}
+
+@media (max-width: 640px) {
+  .scene-character-left {
+    width: 128px;
+    left: -52px;
+    bottom: -42px;
+    opacity: 0.72;
+  }
+
+  .scene-character-right {
+    width: 120px;
+    right: -48px;
+    bottom: -34px;
+    opacity: 0.72;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scene-character {
+    animation: none;
+  }
+}
+
+body:has(.look-3d) {
+  background-image: none;
+}
+
+.look-3d::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(900px 420px at 50% 8%, color-mix(in srgb, var(--color-ink) 8%, transparent), transparent 62%),
+    linear-gradient(180deg, transparent 0%, transparent 48%, color-mix(in srgb, var(--overlay) 18%, transparent) 100%);
+}
+
+.look-3d,
+.look-3d.auth-page,
+.look-3d.surface-atmosphere {
+  background: transparent;
+  background-image: none;
+}
+
+.look-3d .auth-glow,
+.look-3d .app-glow {
+  opacity: 0.28;
+}
+
+.look-3d > .relative,
+.look-3d .auth-card,
+.look-3d.auth-page > main {
+  position: relative;
+  z-index: 1;
+}
+
+.look-3d .app-header {
+  margin-bottom: 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--color-line);
+  border-radius: 18px;
+  background:
+    linear-gradient(180deg, var(--fill-strong), var(--fill-muted)),
+    color-mix(in srgb, var(--color-panel) 82%, transparent);
+  box-shadow:
+    inset 0 1px 0 var(--auth-card-inset),
+    inset 0 -12px 20px color-mix(in srgb, var(--color-ink) 8%, transparent),
+    0 12px 0 color-mix(in srgb, var(--color-ink) 16%, transparent),
+    0 26px 42px var(--overlay);
+}
+
+.look-3d .glass-panel,
+.look-3d .chart-panel,
+.look-3d .flag-banner,
+.look-3d .theme-menu,
+.look-3d .modal-shell,
+.look-3d .drawer-shell {
+  box-shadow:
+    inset 0 1px 0 var(--auth-card-inset),
+    0 8px 0 color-mix(in srgb, var(--color-ink) 12%, transparent),
+    0 18px 32px var(--overlay);
+}
+
+.look-3d.auth-page {
+  padding-bottom: 72px;
+}
+
+.look-3d .btn,
+.look-3d .auth-submit,
+.look-3d .auth-sso {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.35),
+    0 6px 14px color-mix(in srgb, var(--overlay) 28%, transparent);
+  transform: translateY(0);
+  transition:
+    transform 0.12s ease,
+    box-shadow 0.12s ease,
+    background 0.12s ease;
+}
+
+.look-3d .btn:hover:not(:disabled),
+.look-3d .auth-submit:hover:not(:disabled),
+.look-3d .auth-sso:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.4),
+    0 8px 18px color-mix(in srgb, var(--overlay) 34%, transparent);
+}
+
+.look-3d .btn:active:not(:disabled),
+.look-3d .auth-submit:active:not(:disabled),
+.look-3d .auth-sso:active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow:
+    inset 0 2px 4px color-mix(in srgb, var(--color-ink) 12%, transparent),
+    0 3px 8px color-mix(in srgb, var(--overlay) 22%, transparent);
+}
+
+.look-3d .field-input,
+.look-3d .auth-page .auth-field input,
+.look-3d .auth-field input {
+  box-shadow:
+    inset 0 2px 4px color-mix(in srgb, var(--color-ink) 8%, transparent),
+    0 1px 0 var(--auth-card-inset);
+}
+
+.look-3d .auth-card {
+  animation-name: auth-card-in-3d;
+  transform: none;
+  margin-bottom: 36px;
+  isolation: isolate;
+  box-shadow: inset 0 1px 0 var(--auth-card-inset);
+}
+
+.look-3d .auth-card::after {
+  content: "";
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  bottom: -22px;
+  height: 42px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--color-ink) 14%, transparent);
+  filter: blur(24px);
+  opacity: 0.55;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.look-3d .auth-card.has-error {
+  animation-name: auth-shake-3d;
+}
+
+@keyframes auth-card-in-3d {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes auth-shake-3d {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-7px);
+  }
+  40% {
+    transform: translateX(6px);
+  }
+  60% {
+    transform: translateX(-4px);
+  }
+  80% {
+    transform: translateX(3px);
+  }
+}
+
+@media (max-width: 760px) {
+  .look-3d .app-header {
+    padding: 12px;
+    border-radius: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .look-3d .btn,
+  .look-3d .auth-submit,
+  .look-3d .auth-sso,
+  .look-3d .auth-card {
+    transform: none !important;
+    transition: none !important;
+    animation: none !important;
   }
 }

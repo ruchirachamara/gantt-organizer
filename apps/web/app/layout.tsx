@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { AuthProvider } from "@/lib/auth/AuthProvider";
+import { FlagsProvider } from "@/lib/flags/FlagsProvider";
 import { ToastProvider } from "@/components/Toast";
 import { ThemeProvider } from "@/components/Theme/ThemeProvider";
 import { THEME_BOOTSTRAP_SCRIPT } from "@/lib/theme";
@@ -30,7 +31,9 @@ export default function RootLayout({
       <body>
         <ToastProvider>
           <AuthProvider>
-            <ThemeProvider>{children}</ThemeProvider>
+            <FlagsProvider>
+              <ThemeProvider>{children}</ThemeProvider>
+            </FlagsProvider>
           </AuthProvider>
         </ToastProvider>
       </body>

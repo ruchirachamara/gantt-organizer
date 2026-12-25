@@ -11,6 +11,7 @@ import { useAuth } from "@/lib/auth/AuthProvider";
 import { useToast } from "@/components/Toast";
 import { apiBase } from "@/lib/auth/session";
 import { RobotCheck } from "./RobotCheck";
+import { SceneBackdrop } from "@/components/Look/SceneBackdrop";
 
 type AuthMode = "signin" | "signup" | "forgot";
 
@@ -293,7 +294,8 @@ export const LoginScreen = () => {
   };
 
   return (
-    <div className="auth-page surface-atmosphere fixed inset-0 z-50 flex items-center justify-center overflow-y-auto py-8">
+    <div className="auth-page look-3d surface-atmosphere fixed inset-0 z-50 flex items-center justify-center overflow-y-auto py-8">
+      <SceneBackdrop />
       <div className="auth-glow auth-glow-a" aria-hidden />
       <div className="auth-glow auth-glow-b" aria-hidden />
 

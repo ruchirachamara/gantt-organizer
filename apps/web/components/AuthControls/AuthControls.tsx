@@ -3,9 +3,11 @@
 import { useAuth } from "@/lib/auth/AuthProvider";
 import { displayName } from "@/lib/auth/session";
 import { ThemeMenu } from "@/components/Theme/ThemeMenu";
+import { useFlags } from "@/lib/flags/FlagsProvider";
 
 export const AuthControls = () => {
   const { user, busy, error, signOut } = useAuth();
+  const { themePicker } = useFlags();
 
   if (!user) return null;
 
@@ -29,7 +31,7 @@ export const AuthControls = () => {
       >
         {greeting}
       </span>
-      <ThemeMenu />
+      {themePicker && <ThemeMenu />}
       <button
         type="button"
         className="btn btn-ghost min-h-0 px-2.5 py-1.5 text-[12px]"

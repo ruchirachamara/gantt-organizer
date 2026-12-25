@@ -6,6 +6,7 @@ import { getDefaultData } from "@/lib/defaultData";
 import { loadData, saveData, type PersistTarget } from "@/lib/storage";
 import { DAY_LETTERS, MONTHS, fmt, fromDays, iso, toDays, todayIso, uid } from "@/lib/date";
 import { useAuth } from "@/lib/auth/AuthProvider";
+import { useFlags } from "@/lib/flags/FlagsProvider";
 import EditModal from "../EditModel/EditModal";
 import { AIAssistant } from "../AIAssistant/AIAssistant";
 import { AuthControls } from "../AuthControls/AuthControls";
@@ -81,6 +82,7 @@ type DragState =
 
 export const Timeline = () => {
   const { user } = useAuth();
+  const { aiAssistant, welcomeBanner } = useFlags();
   const [data, setData] = useState<TimelineData>(() => getDefaultData());
   const [today, setToday] = useState<string>(todayIso());
   const [dayW, setDayW] = useState(40);
@@ -486,7 +488,7 @@ export const Timeline = () => {
 
   return (
     <>
-      <header className="app-rise relative z-20 mb-3 flex flex-wrap items-end justify-between gap-3 sm:mb-4 sm:gap-4">
+      <header className="app-header app-rise relative z-20 mb-3 flex flex-wrap items-end justify-between gap-3 sm:mb-4 sm:gap-4">
         <div className="min-w-0 flex-1">
           <h1 className="m-0 text-[20px] tracking-[-.02em] [font-weight:680] sm:text-[22px]">
             Project Timeline
@@ -519,14 +521,20 @@ export const Timeline = () => {
         </div>
       </header>
 
-      {mounted && (
+      {welcomeBanner ? (
+        <div className="flag-banner app-rise mb-3 sm:mb-4" role="status">
+          {welcomeBanner}
+        </div>
+      ) : null}
+
+      {mounted && aiAssistant && (
         <AIAssistant
           data={data}
           today={today}
           onApply={commit}
           signedIn={Boolean(userId)}
         />
-      )}      
+      )}
 
       {!mounted ? (
         <div

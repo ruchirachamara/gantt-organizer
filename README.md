@@ -29,6 +29,18 @@ npm run dev
 
 Web uses **3010** so port **3000** can stay free for other local tools (e.g. Grafana).
 
+## Feature flags
+
+The web app evaluates flags from Feature Flags Monitor (`http://localhost:4000`):
+
+| Flag | Type | Effect |
+| ---- | ---- | ------ |
+| `ai-assistant` | boolean | Shows the Claude assistant |
+| `theme-picker` | boolean | Shows the workspace theme menu |
+| `welcome-banner` | string | Banner under the timeline header; empty hides it |
+
+Set `NEXT_PUBLIC_FLAGS_URL` and `NEXT_PUBLIC_FLAGS_SDK_KEY` in `apps/web/.env.local` (Development SDK key from the **Gantt Timelines** project), then restart `npm run dev`. Toggle flags in the dashboard; the timeline updates within a second.
+
 ## Auth flow
 
 1. `/api/auth/google` or `/api/auth/linkedin` → Nest → provider

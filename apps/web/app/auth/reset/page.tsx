@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/components/Toast";
 import { RobotCheck } from "@/components/LoginScreen/RobotCheck";
+import { SceneBackdrop } from "@/components/Look/SceneBackdrop";
 import { apiBase } from "@/lib/auth/session";
 
 const RESET_TOKEN_KEY = "gantt-password-reset";
@@ -126,7 +127,8 @@ export default function ResetPasswordPage() {
   };
 
   return (
-    <div className="auth-page surface-atmosphere fixed inset-0 z-50 flex items-center justify-center overflow-y-auto py-8">
+    <div className="auth-page look-3d surface-atmosphere fixed inset-0 z-50 flex items-center justify-center overflow-y-auto py-8">
+      <SceneBackdrop />
       <div className="auth-glow auth-glow-a" aria-hidden />
       <div className="auth-glow auth-glow-b" aria-hidden />
       <main className="auth-card">

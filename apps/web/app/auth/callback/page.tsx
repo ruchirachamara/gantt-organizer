@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth/AuthProvider";
+import { SceneBackdrop } from "@/components/Look/SceneBackdrop";
 
 export default function AuthCallbackPage() {
   const router = useRouter();
@@ -49,7 +50,8 @@ export default function AuthCallbackPage() {
   }, [ready, exchangeLoginCode, setErrorMessage, router]);
 
   return (
-    <div className="auth-page surface-atmosphere fixed inset-0 z-50 flex items-center justify-center">
+    <div className="auth-page look-3d surface-atmosphere fixed inset-0 z-50 flex items-center justify-center">
+      <SceneBackdrop />
       <div className="auth-glow auth-glow-a" aria-hidden />
       <div className="auth-glow auth-glow-b" aria-hidden />
       <div className="auth-card text-center">
