@@ -218,11 +218,32 @@ stages:
                 *) echo "Unsupported arch: $ARCH"; exit 1 ;;
               esac
               SCANNER_VERSION=7.0.2.4839
+              TOOL_ROOT="${AGENT_TOOLSDIRECTORY:-${AGENT_WORKFOLDER:-/azp/agent/_work}/_tool}"
+              CACHE_DIR="$TOOL_ROOT/sonar-scanner/${SCANNER_VERSION}/${SCANNER_ARCH}"
               SCANNER_DIR="$AGENT_TEMPDIRECTORY/sonar-scanner"
+              ZIP="$CACHE_DIR/scanner.zip"
+              URL="https://binaries.sonarsource.com/Distribution/sonar-scanner-cli/sonar-scanner-cli-${SCANNER_VERSION}-${SCANNER_ARCH}.zip"
+              mkdir -p "$CACHE_DIR" "$SCANNER_DIR"
+
+              if [ -s "$ZIP" ] && unzip -tq "$ZIP" >/dev/null 2>&1; then
+                echo "Using cached SonarScanner CLI $SCANNER_VERSION ($SCANNER_ARCH)"
+              else
+                echo "Downloading SonarScanner CLI $SCANNER_VERSION ($SCANNER_ARCH)"
+                rm -f "$ZIP" "$ZIP.partial"
+                curl -fL --retry 5 --retry-delay 3 --retry-all-errors \
+                  --connect-timeout 20 --max-time 180 \
+                  "$URL" -o "$ZIP.partial"
+                unzip -tq "$ZIP.partial" >/dev/null
+                mv "$ZIP.partial" "$ZIP"
+              fi
+
+              rm -rf "$SCANNER_DIR"
               mkdir -p "$SCANNER_DIR"
-              curl -fsSL "https://binaries.sonarsource.com/Distribution/sonar-scanner-cli/sonar-scanner-cli-${SCANNER_VERSION}-${SCANNER_ARCH}.zip" -o "$SCANNER_DIR/scanner.zip"
-              unzip -q -o "$SCANNER_DIR/scanner.zip" -d "$SCANNER_DIR"
+              unzip -q -o "$ZIP" -d "$SCANNER_DIR"
               SCANNER_HOME=$(find "$SCANNER_DIR" -maxdepth 1 -type d -name "sonar-scanner-*" | head -1)
+              test -n "$SCANNER_HOME"
+              test -x "$SCANNER_HOME/bin/sonar-scanner"
+              echo "SCANNER_HOME=$SCANNER_HOME"
               echo "##vso[task.setvariable variable=SCANNER_HOME]$SCANNER_HOME"
             displayName: Download SonarScanner CLI
 
